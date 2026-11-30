@@ -67,6 +67,12 @@ namespace CanteenManagement.API.Services.Implementations.Orders
             return orders.Select(MapToDto).ToList();
         }
 
+        public async Task<IEnumerable<OrderDto>> GetMyOrdersAsync(int userId, int campusId, bool activeOnly = false)
+        {
+            var orders = await _repository.GetByUserIdAsync(userId, campusId, activeOnly);
+            return orders.Select(MapToDto).ToList();
+        }
+
         public async Task<OrderDto?> GetByIdAsync(string id, int campusId)
         {
             var order = await _repository.GetByIdAsync(id, campusId);
