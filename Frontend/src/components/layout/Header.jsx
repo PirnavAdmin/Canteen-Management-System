@@ -25,6 +25,7 @@ import { useTheme } from '../../hooks/useTheme';
 import { useCanteens } from '../../modules/admin/outlets/hooks/useCanteens';
 import { useNavigate } from 'react-router-dom';
 import { ADMIN_NAV_CONFIG } from '../../constants/navigation';
+import { NotificationDropdown } from '../common/NotificationDropdown';
 
 const ICON_MAP = {
   LayoutDashboard,
@@ -670,6 +671,9 @@ export const Header = ({ onOpenSidebar }) => {
             <Moon size={16} style={{ color: '#6366f1' }} />
           )}
         </button>
+
+        {/* Real-time Notifications Bell */}
+        <NotificationDropdown align="right" />
 
         {/* Clickable Profile Trigger + Floating Profile Modal */}
         <div style={{ position: 'relative' }}>

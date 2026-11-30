@@ -54,6 +54,15 @@ export default defineConfig(({ mode }) => {
             'ngrok-skip-browser-warning': 'true'
           }
         },
+        '/hubs': {
+          target: backendBase,
+          changeOrigin: true,
+          ws: true,
+          secure: false,
+          headers: {
+            'ngrok-skip-browser-warning': 'true'
+          }
+        },
         '/proxy-api': {
           target: apiTarget,
           changeOrigin: true,

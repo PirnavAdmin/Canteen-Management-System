@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import StaffSidebar from './StaffSidebar';
 import StaffHeader from './StaffHeader';
+import StaffOrderNotificationCard from '../components/StaffOrderNotificationCard';
 import styles from '../../../styles/layout.module.css';
 
 export const StaffLayout = () => {
@@ -9,6 +10,9 @@ export const StaffLayout = () => {
 
   return (
     <div className={styles.layoutContainer}>
+      {/* Floating Accepted Order Notification Card across all Canteen Staff pages */}
+      <StaffOrderNotificationCard />
+
       {/* Sidebar Navigation */}
       <StaffSidebar
         isOpen={sidebarOpen}

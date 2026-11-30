@@ -24,6 +24,7 @@ import { CUSTOMER_NAV_GROUPS } from '../constants/customerNavigation';
 import { customerOrderService } from '../../orders/services/customerOrderService';
 import { canteenService } from '../../../admin/outlets/services/canteenService';
 import { subscribeToOrderSync } from '../../../../utils/orderSync';
+import { NotificationDropdown } from '../../../../components/common/NotificationDropdown';
 
 /**
  * Returns color tokens and status label depending on the chef's manual order milestone
@@ -369,6 +370,9 @@ export const CustomerHeader = () => {
             <ClipboardList size={15} />
             <span className={styles.cartBtnText}>My Orders</span>
           </Link>
+
+          {/* Real-time Notifications Bell */}
+          <NotificationDropdown align="right" />
 
           {/* User Profile - Trigger Button */}
           <div ref={profileContainerRef} className={styles.profileWrapper}>

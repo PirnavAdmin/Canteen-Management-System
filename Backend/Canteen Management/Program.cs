@@ -33,6 +33,11 @@ using CanteenManagement.API.Services.Implementations.Orders;
 using CanteenManagement.API.Services.Implementations.Outlets;
 using CanteenManagement.API.Services.Implementations.Reports;
 using CanteenManagement.API.Services.Implementations.Settings;
+using CanteenManagement.API.Hubs;
+using CanteenManagement.API.Repositories.Implementations.Notifications;
+using CanteenManagement.API.Repositories.Interfaces.Notifications;
+using CanteenManagement.API.Services.Implementations.Notifications;
+using CanteenManagement.API.Services.Interfaces.Notifications;
 using CanteenManagement.API.Services.Interfaces.Auth;
 using CanteenManagement.API.Services.Interfaces.Categories;
 using CanteenManagement.API.Services.Interfaces.Common;
@@ -96,6 +101,19 @@ builder.Services.AddAuthentication(options =>
         ValidateLifetime = true,
         ClockSkew = TimeSpan.Zero
     };
+    options.Events = new JwtBearerEvents
+    {
+        OnMessageReceived = context =>
+        {
+            var accessToken = context.Request.Query["access_token"];
+            var path = context.HttpContext.Request.Path;
+            if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
+            {
+                context.Token = accessToken;
+            }
+            return Task.CompletedTask;
+        }
+    };
 });
 
 builder.Services.AddAuthorization(options =>
@@ -151,6 +169,11 @@ builder.Services.AddScoped<IReportService, ReportService>();
 // Settings
 builder.Services.AddScoped<ISettingsRepository, SettingsRepository>();
 builder.Services.AddScoped<ISettingsService, SettingsService>();
+
+// Notifications & Real-Time SignalR
+builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
+builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddSignalR();
 
 // Hosted Background Services
 builder.Services.AddHostedService<CanteenManagement.API.Services.Background.DailyMenuCapacityResetWorker>();
@@ -272,6 +295,7 @@ app.UseSwaggerUI(c =>
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHub<NotificationHub>("/hubs/notifications");
 
 app.MapGet("/", () => Results.Redirect("/swagger"));
 
