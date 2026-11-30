@@ -450,24 +450,13 @@ export const InventoryPage = () => {
             )}
 
             {activeTab === 'items' && (
-              <>
-                <Button
-                  variant="primary"
-                  icon={PlusCircle}
-                  onClick={handleOpenAddItem}
-                >
-                  Add Stock Item
-                </Button>
-                {items.length > 0 && (
-                  <Button
-                    variant="outline"
-                    icon={ArrowDownUp}
-                    onClick={() => handleOpenMovement(items[0], 'Stock In')}
-                  >
-                    Log Movement
-                  </Button>
-                )}
-              </>
+              <Button
+                variant="primary"
+                icon={PlusCircle}
+                onClick={handleOpenAddItem}
+              >
+                Add Stock Item
+              </Button>
             )}
 
             {isWarehouseView && activeTab === 'pos' && (
