@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Customer Order & Refund Management Service
  * Handles customer order fetching, ownership validation, cancellation rules, and refund processing.
  * Pure live backend API integration with zero mock data and zero localStorage/sessionStorage fallbacks.
@@ -196,6 +196,7 @@ export const customerOrderService = {
     });
 
     const apiPayload = {
+      userId: user?.userId || user?.id || undefined,
       outletId: resolvedOutletId,
       customerName: user?.fullName || user?.username || orderPayload.customer?.name || 'Campus Diner',
       customerRole: userRole,

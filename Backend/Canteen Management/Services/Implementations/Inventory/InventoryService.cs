@@ -1031,6 +1031,24 @@ namespace CanteenManagement.API.Services.Implementations.Inventory
                 $"Stock request #{req.RequestId} rejected by {performedBy}. Reason: {reason}."
             );
 
+            // Dispatch notification to Kitchen Staff of target outlet
+            try
+            {
+                await _notificationService.NotifyOutletAsync(
+                    req.OutletId,
+                    "Staff",
+                    "Kitchen Requisition Rejected",
+                    $"Requisition #{req.RequestId} for '{req.ItemName}' was rejected. Reason: {reason.Trim()}",
+                    "Stock",
+                    "Warning",
+                    "/staff/inventory?view=request",
+                    req.RequestId.ToString(),
+                    "StockRequest",
+                    campusId
+                );
+            }
+            catch { /* Non-blocking */ }
+
             return MapToStockRequestDto(updated);
         }
 

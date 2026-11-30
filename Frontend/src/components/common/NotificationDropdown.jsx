@@ -17,6 +17,7 @@ import {
   Radio
 } from 'lucide-react';
 import { useNotifications } from '../../app/providers/NotificationProvider';
+import { useAuth } from '../../app/providers/AuthProvider';
 
 const formatTimeAgo = (dateStr) => {
   if (!dateStr) return '';
@@ -39,6 +40,7 @@ export const NotificationDropdown = ({ align = 'right' }) => {
   const [activeTab, setActiveTab] = useState('unread'); // 'unread' | 'all' | 'order' | 'inventory'
   const dropdownRef = useRef(null);
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const {
     notifications,
@@ -86,9 +88,55 @@ export const NotificationDropdown = ({ align = 'right' }) => {
     if (!notif.isRead) {
       markAsRead(notif.id);
     }
-    if (notif.actionUrl) {
-      setIsOpen(false);
-      navigate(notif.actionUrl);
+    setIsOpen(false);
+
+    // Resolve target path based on user role and notification payload
+    const role = (user?.role || '').toLowerCase();
+    const cat = (notif.category || '').toLowerCase();
+    const type = (notif.entityType || '').toLowerCase();
+    const rawUrl = notif.actionUrl || '';
+
+    let targetUrl = rawUrl;
+
+    if (role === 'student' || role === 'faculty' || role === 'customer') {
+      if (cat === 'order' || type === 'order' || rawUrl.includes('/orders')) {
+        targetUrl = '/customer/orders';
+      } else if (!targetUrl) {
+        targetUrl = '/customer/dashboard';
+      }
+    } else if (role === 'staff') {
+      if (cat === 'order' || type === 'order') {
+        const titleLower = (notif.title || '').toLowerCase();
+        if (titleLower.includes('accepted') || titleLower.includes('start preparation') || titleLower.includes('preparing')) {
+          targetUrl = '/staff/kitchen';
+        } else if (titleLower.includes('ready') || titleLower.includes('pickup')) {
+          targetUrl = '/staff/verify';
+        } else {
+          targetUrl = '/staff/board';
+        }
+      } else if (cat === 'inventory' || cat === 'stock' || type === 'stockrequest') {
+        targetUrl = '/staff/inventory?view=request';
+      } else if (!targetUrl) {
+        targetUrl = '/staff/dashboard';
+      }
+    } else if (role === 'cashier') {
+      if (cat === 'order' || type === 'order') {
+        targetUrl = '/cashier/orders';
+      } else if (!targetUrl) {
+        targetUrl = '/cashier/dashboard';
+      }
+    } else if (role === 'admin') {
+      if (cat === 'order' || type === 'order') {
+        targetUrl = '/admin/orders';
+      } else if (cat === 'inventory' || cat === 'stock' || type === 'stockrequest' || type === 'inventoryitem') {
+        targetUrl = '/admin/inventory';
+      } else if (!targetUrl) {
+        targetUrl = '/admin/dashboard';
+      }
+    }
+
+    if (targetUrl) {
+      navigate(targetUrl);
     }
   };
 

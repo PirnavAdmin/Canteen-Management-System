@@ -108,6 +108,11 @@ namespace CanteenManagement.API.Controllers.V1
                 var userName = User.ResolveUserName();
                 var assignedOutletId = User.ResolveOutletId();
                 var userRole = User.ResolveUserRole();
+                var resolvedUserId = User.ResolveUserId();
+                if (resolvedUserId > 0 && (!dto.UserId.HasValue || dto.UserId.Value <= 0))
+                {
+                    dto.UserId = resolvedUserId;
+                }
                 if (string.Equals(userRole, "Cashier", StringComparison.OrdinalIgnoreCase) && assignedOutletId.HasValue)
                 {
                     dto.OutletId = assignedOutletId.Value;

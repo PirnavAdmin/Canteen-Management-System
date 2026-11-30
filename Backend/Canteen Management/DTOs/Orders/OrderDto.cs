@@ -63,6 +63,8 @@ namespace CanteenManagement.API.DTOs.Orders
 
     public class CreateOrderDto
     {
+        public int? UserId { get; set; }
+
         [Required]
         public int OutletId { get; set; }
 

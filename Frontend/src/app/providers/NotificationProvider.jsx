@@ -140,6 +140,30 @@ export const NotificationProvider = ({ children }) => {
     }
   }, []);
 
+  // Dynamically join an outlet group in SignalR
+  const joinOutletGroup = useCallback(async (outletId) => {
+    if (!outletId) return;
+    try {
+      if (hubConnectionRef.current && hubConnectionRef.current.state === 'Connected') {
+        await hubConnectionRef.current.invoke('JoinOutletGroup', Number(outletId));
+      }
+    } catch (err) {
+      console.warn('Failed to invoke JoinOutletGroup:', err);
+    }
+  }, []);
+
+  // Listen for global outlet changes (e.g. from staff / admin navbar switcher)
+  useEffect(() => {
+    const handleOutletChanged = (e) => {
+      const oid = e?.detail?.outletId;
+      if (oid) {
+        joinOutletGroup(oid);
+      }
+    };
+    window.addEventListener('cms:outlet_changed', handleOutletChanged);
+    return () => window.removeEventListener('cms:outlet_changed', handleOutletChanged);
+  }, [joinOutletGroup]);
+
   // Toggle audio
   const toggleSound = useCallback(() => {
     const nextState = soundService.toggleSound();
@@ -302,6 +326,7 @@ export const NotificationProvider = ({ children }) => {
     markAllAsRead,
     deleteNotification,
     clearAll,
+    joinOutletGroup,
     toggleSound,
     requestDesktopPermission
   };

@@ -288,6 +288,7 @@ namespace CanteenManagement.API.Services.Implementations.Orders
                 OrderId = orderId,
                 CampusId = campusId,
                 OutletId = dto.OutletId,
+                UserId = dto.UserId > 0 ? dto.UserId : null,
                 Token = token,
                 CustomerName = dto.CustomerName.Trim(),
                 CustomerRole = dto.CustomerRole,
@@ -355,7 +356,7 @@ namespace CanteenManagement.API.Services.Implementations.Orders
                         $"Your order #{created.OrderId} has been placed at {outletName}. Token: T-{created.Token}",
                         "Order",
                         "Success",
-                        $"/orders/{created.OrderId}",
+                        "/customer/orders",
                         created.OrderId,
                         "Order",
                         campusId
@@ -478,7 +479,7 @@ namespace CanteenManagement.API.Services.Implementations.Orders
                         "Staff",
                         "New Order Accepted – Start Preparation",
                         $"Order #{order.OrderId} (Token T-{order.Token}) has been accepted. Begin preparation.",
-                        "Order", "Info", "/staff/orders", order.OrderId, "Order", campusId);
+                        "Order", "Info", "/staff/kitchen", order.OrderId, "Order", campusId);
 
                     // 2. Customer
                     if (order.UserId.HasValue && order.UserId.Value > 0)
@@ -564,7 +565,7 @@ namespace CanteenManagement.API.Services.Implementations.Orders
                         "Staff",
                         "Order Cancelled",
                         $"Order #{order.OrderId} has been cancelled.",
-                        "Order", "Warning", "/staff/orders", order.OrderId, "Order", campusId);
+                        "Order", "Warning", "/staff/board", order.OrderId, "Order", campusId);
                 }
             }
             catch { }
@@ -646,7 +647,7 @@ namespace CanteenManagement.API.Services.Implementations.Orders
                     "Staff",
                     "Order Cancelled",
                     $"Order #{order.OrderId} was cancelled. Reason: {dto.Reason}",
-                    "Order", "Warning", "/staff/orders", order.OrderId, "Order", campusId);
+                    "Order", "Warning", "/staff/board", order.OrderId, "Order", campusId);
             }
             catch { }
 
