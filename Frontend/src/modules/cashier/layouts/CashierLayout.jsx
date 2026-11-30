@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+﻿import React, { useState } from 'react';
+import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
   ChevronDown,
   ClipboardList,
@@ -26,10 +26,13 @@ export default function CashierLayout() {
   const [profileOpen, setProfileOpen] = useState(false);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const isDashboard = location.pathname.replace(/\/$/, '') === '/cashier/dashboard';
 
   const leave = () => {
     logout();
-    navigate('/cashier/login');
+    navigate('/login', { replace: true });
   };
 
   return (
@@ -76,15 +79,17 @@ export default function CashierLayout() {
             className="cashier-canteen"
             aria-label="Assigned canteen"
           >
-            {user?.outletName || 'Main Canteen'}
+            {user?.outletName || user?.assignedOutlet?.name || 'Main Canteen'}
           </button>
-          <label className="cashier-search">
-            <span>⌕</span>
-            <input
-              placeholder="Search orders, items, or bill number…"
-              aria-label="Search cashier portal"
-            />
-          </label>
+          {!isDashboard && (
+            <label className="cashier-search">
+              <span>⌕</span>
+              <input
+                placeholder="Search orders, items, or bill number…"
+                aria-label="Search cashier portal"
+              />
+            </label>
+          )}
           <NotificationDropdown align="right" />
           <div className="cashier-profile">
             <button
@@ -110,7 +115,7 @@ export default function CashierLayout() {
               <div className="cashier-profile-menu" role="menu">
                 <div>
                   <b>{user?.fullName || 'Cashier'}</b>
-                  <small>Cashier · {user?.outletName || 'Main Canteen'}</small>
+                  <small>Cashier · {user?.outletName || user?.assignedOutlet?.name || 'Main Canteen'}</small>
                 </div>
                 <button onClick={leave}>
                   <LogOut size={16} /> Sign Out

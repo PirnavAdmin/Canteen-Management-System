@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Package, BookOpen, ShoppingCart, Users, PlusCircle, ArrowDownUp, Store, ChefHat, Search, X } from 'lucide-react';
 import { PageHeader } from '../../../../components/common/PageHeader';
 import { Button } from '../../../../components/common/Button';
@@ -23,15 +24,39 @@ import { canteenService } from '../../outlets/services/canteenService';
 import { useCanteens } from '../../outlets/hooks/useCanteens';
 
 export const InventoryPage = () => {
-  const { canteens: outlets = [] } = useCanteens();
+  const location = useLocation();
+  const { canteens: outlets = [], selectedOutlet, setSelectedOutlet } = useCanteens();
 
   // Pure dining canteen kitchen outlets (WH-01 is decoupled into dedicated CanteenWarehouses)
   const kitchenOutlets = useMemo(() => {
     return outlets.filter(o => o.code !== 'WH-01' && !(o.name || '').toLowerCase().includes('warehouse'));
   }, [outlets]);
 
+  const warehouseOutlet = useMemo(() => {
+    return outlets.find(o => o.code === 'WH-01' || (o.name || '').toLowerCase().includes('warehouse') || Number(o.outletId || o.id) === 4) || {
+      id: 4,
+      outletId: 4,
+      code: 'WH-01',
+      name: 'Central Warehouse (Admin Master Store)'
+    };
+  }, [outlets]);
+
+  const warehouseOutletId = warehouseOutlet?.outletId || warehouseOutlet?.id || 4;
+
   // Inventory Scope: Defaults to 'CENTRAL' for Central Warehouse (Admin Master Store)
-  const [inventoryScope, setInventoryScope] = useState('CENTRAL');
+  const [inventoryScope, setInventoryScope] = useState(() => {
+    if (selectedOutlet && selectedOutlet !== 'ALL') return String(selectedOutlet);
+    return 'CENTRAL';
+  });
+
+  // Sync inventoryScope when navbar selectedOutlet changes
+  useEffect(() => {
+    if (!selectedOutlet || selectedOutlet === 'ALL') {
+      setInventoryScope('CENTRAL');
+    } else {
+      setInventoryScope(String(selectedOutlet));
+    }
+  }, [selectedOutlet]);
 
   const centralWarehouseInfo = useMemo(() => ({
     id: 'CENTRAL',
@@ -78,7 +103,16 @@ export const InventoryPage = () => {
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
 
   // Tab state: 'items' | 'ledger' | 'pos' | 'suppliers' | 'kitchen-requests'
-  const [activeTab, setActiveTab] = useState('items');
+  const [activeTab, setActiveTab] = useState(() => {
+    return location.state?.tab || 'items';
+  });
+
+  // Listen to incoming tab state from dashboard navigation (e.g. from Kitchen Requisition KPI card)
+  useEffect(() => {
+    if (location.state?.tab) {
+      setActiveTab(location.state.tab);
+    }
+  }, [location.state]);
 
   // When switching to kitchen-requests tab, trigger fresh API load
   useEffect(() => {
@@ -182,9 +216,17 @@ export const InventoryPage = () => {
   }, [suppliers, searchTerm]);
 
   const filteredKitchenRequests = useMemo(() => {
-    if (!searchTerm || !searchTerm.trim()) return kitchenRequests;
+    // Only show requests which are NOT accepted or issued (exclude issued, dispatched, approved, accepted, received, completed)
+    const base = (kitchenRequests || []).filter(r => {
+      const s = String(r.status || 'Pending Review').toLowerCase();
+      const isIssued = s.includes('issued') || s.includes('dispatch') || s.includes('approved') || s.includes('accept');
+      const isReceived = s.includes('received') || s.includes('fulfilled') || s.includes('completed');
+      return !isIssued && !isReceived;
+    });
+
+    if (!searchTerm || !searchTerm.trim()) return base;
     const q = searchTerm.trim().toLowerCase();
-    return kitchenRequests.filter(r =>
+    return base.filter(r =>
       (r.itemName || r.ingredientName || '').toLowerCase().includes(q) ||
       (r.requestId || r.id || '').toLowerCase().includes(q) ||
       (r.outletName || '').toLowerCase().includes(q)
@@ -476,7 +518,11 @@ export const InventoryPage = () => {
           <select
             value={inventoryScope}
             onChange={(e) => {
-              setInventoryScope(e.target.value);
+              const val = e.target.value;
+              setInventoryScope(val);
+              if (setSelectedOutlet) {
+                setSelectedOutlet(val === 'CENTRAL' ? 'ALL' : val);
+              }
               setCurrentPage(1);
               setLedgerPage(1);
               setPosPage(1);
