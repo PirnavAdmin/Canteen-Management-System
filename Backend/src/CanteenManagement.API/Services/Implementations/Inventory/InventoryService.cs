@@ -14,7 +14,10 @@ namespace CanteenManagement.API.Services.Implementations.Inventory
         private readonly IAuditLoggingService _auditService;
         private readonly INotificationService _notificationService;
 
-        public InventoryService(IInventoryRepository repository, IAuditLoggingService auditService, INotificationService notificationService)
+        public InventoryService(
+            IInventoryRepository repository,
+            IAuditLoggingService auditService,
+            INotificationService notificationService)
         {
             _repository = repository;
             _auditService = auditService;
@@ -875,6 +878,27 @@ namespace CanteenManagement.API.Services.Implementations.Inventory
                 req.RequestId.ToString(),
                 $"Stock dispatched: {issuedQty} {req.Unit} of '{req.ItemName}' issued to {req.Outlet?.Name ?? $"Outlet #{req.OutletId}"} Kitchen."
             );
+
+            // Dispatch notification to Kitchen Staff of target outlet
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await _notificationService.NotifyOutletAsync(
+                        req.OutletId,
+                        "Staff",
+                        "Requisition Dispatched",
+                        $"Stock request #{req.RequestId} for '{req.ItemName}' ({issuedQty} {req.Unit}) has been dispatched from Central Store.",
+                        "Inventory",
+                        "Success",
+                        "/staff/stock-requests",
+                        req.RequestId.ToString(),
+                        "StockRequest",
+                        campusId
+                    );
+                }
+                catch { }
+            });
 
             return MapToStockRequestDto(updated);
         }

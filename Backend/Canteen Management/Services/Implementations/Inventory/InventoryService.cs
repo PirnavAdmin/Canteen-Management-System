@@ -137,6 +137,23 @@ namespace CanteenManagement.API.Services.Implementations.Inventory
                     });
                 }
                 catch { }
+
+                // Notify admin if stock dropped to low/out
+                if (item.Status == "Out of Stock" || item.Status == "Low Stock")
+                {
+                    try
+                    {
+                        string alertType = item.Status == "Out of Stock" ? "⛔ Out of Stock" : "⚠️ Low Stock";
+                        await _notificationService.NotifyAdminsAsync(
+                            campusId,
+                            $"Inventory Alert – {alertType}",
+                            $"'{item.IngredientName}' is {item.Status}. Current: {item.AvailableQuantity} {item.Unit} (Reorder level: {item.ReorderLevel} {item.Unit}).",
+                            "Stock", item.Status == "Out of Stock" ? "Error" : "Warning",
+                            "/admin/inventory",
+                            item.ItemId.ToString(), "InventoryItem");
+                    }
+                    catch { }
+                }
             }
 
             await _auditService.LogActionAsync(
@@ -211,6 +228,23 @@ namespace CanteenManagement.API.Services.Implementations.Inventory
 
             await _repository.UpdateItemAsync(item);
 
+            // Notify admin if stock is now low or out
+            if (item.Status == "Out of Stock" || item.Status == "Low Stock")
+            {
+                try
+                {
+                    string alertType = item.Status == "Out of Stock" ? "⛔ Out of Stock" : "⚠️ Low Stock";
+                    await _notificationService.NotifyAdminsAsync(
+                        campusId,
+                        $"Inventory Alert – {alertType}",
+                        $"'{item.IngredientName}' is {item.Status}. Current: {item.AvailableQuantity} {item.Unit} (Reorder level: {item.ReorderLevel} {item.Unit}).",
+                        "Stock", item.Status == "Out of Stock" ? "Error" : "Warning",
+                        "/admin/inventory",
+                        item.ItemId.ToString(), "InventoryItem");
+                }
+                catch { }
+            }
+
             var movement = new StockMovement
             {
                 ItemId = item.ItemId,
@@ -235,56 +269,6 @@ namespace CanteenManagement.API.Services.Implementations.Inventory
                 item.ItemId.ToString(),
                 $"{dto.MovementType} of {dto.Quantity} {item.Unit} on '{item.IngredientName}'. Reason: {dto.Reason}."
             );
-
-            // Stock level alert triggers
-            try
-            {
-                if (item.Status == "Out of Stock")
-                {
-                    _ = _notificationService.NotifyRoleAsync(
-                        "Admin",
-                        "Critical: Out of Stock! 🚨",
-                        $"Item '{item.IngredientName}' has reached 0 {item.Unit} in {(item.OutletId.HasValue ? $"Outlet #{item.OutletId}" : "Main Warehouse")}.",
-                        "Inventory",
-                        "Danger",
-                        actionUrl: "/admin/inventory",
-                        entityId: item.ItemId.ToString(),
-                        entityType: "InventoryItem",
-                        campusId: campusId
-                    );
-
-                    if (item.OutletId.HasValue)
-                    {
-                        _ = _notificationService.NotifyOutletAsync(
-                            item.OutletId.Value,
-                            "Staff",
-                            "Out of Stock! 🚨",
-                            $"Raw material '{item.IngredientName}' is completely out of stock in your kitchen.",
-                            "Inventory",
-                            "Danger",
-                            actionUrl: "/staff/inventory",
-                            entityId: item.ItemId.ToString(),
-                            entityType: "InventoryItem",
-                            campusId: campusId
-                        );
-                    }
-                }
-                else if (item.Status == "Low Stock")
-                {
-                    _ = _notificationService.NotifyRoleAsync(
-                        "Admin",
-                        "Low Stock Warning ⚠️",
-                        $"Item '{item.IngredientName}' is low on stock ({item.AvailableQuantity} {item.Unit} left, reorder level: {item.ReorderLevel}).",
-                        "Inventory",
-                        "Warning",
-                        actionUrl: "/admin/inventory",
-                        entityId: item.ItemId.ToString(),
-                        entityType: "InventoryItem",
-                        campusId: campusId
-                    );
-                }
-            }
-            catch { }
 
             return new StockMovementLedgerDto
             {
@@ -754,24 +738,23 @@ namespace CanteenManagement.API.Services.Implementations.Inventory
                 $"Kitchen requisition submitted for {created.RequestedQuantity} {created.Unit} of '{created.ItemName}' ({created.Urgency} urgency)."
             );
 
-            // Notify Admin of new kitchen requisition
+            var loaded = await _repository.GetStockRequestByIdAsync(created.RequestId, campusId);
+
+            // --- Notify Admin: New Kitchen Stock Request ---
             try
             {
-                _ = _notificationService.NotifyRoleAsync(
-                    "Admin",
-                    $"New Stock Requisition 📦 ({created.Urgency})",
-                    $"Outlet #{created.OutletId} requested {created.RequestedQuantity} {created.Unit} of '{created.ItemName}'.",
-                    "Inventory",
-                    created.Urgency == "Critical" || created.Urgency == "High" ? "Warning" : "Info",
-                    actionUrl: "/admin/inventory",
-                    entityId: created.RequestId.ToString(),
-                    entityType: "StockRequest",
-                    campusId: campusId
-                );
+                string urgencyLabel = string.Equals(req.Urgency, "Urgent", StringComparison.OrdinalIgnoreCase)
+                    ? "⚠️ URGENT" : req.Urgency ?? "Normal";
+                await _notificationService.NotifyAdminsAsync(
+                    campusId,
+                    $"Kitchen Stock Request – {urgencyLabel}",
+                    $"{created.ItemName} ({created.RequestedQuantity} {created.Unit}) requested by {created.RequestedBy}. Req# {created.RequestId}.",
+                    "Stock", "Warning",
+                    "/admin/inventory",
+                    created.RequestId.ToString(), "StockRequest");
             }
-            catch { }
+            catch { /* Non-blocking */ }
 
-            var loaded = await _repository.GetStockRequestByIdAsync(created.RequestId, campusId);
             return MapToStockRequestDto(loaded ?? created);
         }
 
@@ -896,23 +879,26 @@ namespace CanteenManagement.API.Services.Implementations.Inventory
                 $"Stock dispatched: {issuedQty} {req.Unit} of '{req.ItemName}' issued to {req.Outlet?.Name ?? $"Outlet #{req.OutletId}"} Kitchen."
             );
 
-            // Notify Kitchen Staff that stock has been dispatched
-            try
+            // Dispatch notification to Kitchen Staff of target outlet
+            _ = Task.Run(async () =>
             {
-                _ = _notificationService.NotifyOutletAsync(
-                    req.OutletId,
-                    "Staff",
-                    "Stock Dispatched 🚚",
-                    $"{issuedQty} {req.Unit} of '{req.ItemName}' has been dispatched from Central Warehouse to your kitchen.",
-                    "Inventory",
-                    "Success",
-                    actionUrl: "/staff/inventory",
-                    entityId: req.RequestId.ToString(),
-                    entityType: "StockRequest",
-                    campusId: campusId
-                );
-            }
-            catch { }
+                try
+                {
+                    await _notificationService.NotifyOutletAsync(
+                        req.OutletId,
+                        "Staff",
+                        "Requisition Dispatched",
+                        $"Stock request #{req.RequestId} for '{req.ItemName}' ({issuedQty} {req.Unit}) has been dispatched from Central Store.",
+                        "Inventory",
+                        "Success",
+                        "/staff/stock-requests",
+                        req.RequestId.ToString(),
+                        "StockRequest",
+                        campusId
+                    );
+                }
+                catch { }
+            });
 
             return MapToStockRequestDto(updated);
         }
@@ -1047,24 +1033,6 @@ namespace CanteenManagement.API.Services.Implementations.Inventory
                 req.RequestId.ToString(),
                 $"Stock request #{req.RequestId} rejected by {performedBy}. Reason: {reason}."
             );
-
-            // Notify Kitchen Staff that stock requisition was rejected
-            try
-            {
-                _ = _notificationService.NotifyOutletAsync(
-                    req.OutletId,
-                    "Staff",
-                    "Stock Requisition Rejected ❌",
-                    $"Requisition for '{req.ItemName}' was rejected. Reason: {reason}",
-                    "Inventory",
-                    "Warning",
-                    actionUrl: "/staff/inventory",
-                    entityId: req.RequestId.ToString(),
-                    entityType: "StockRequest",
-                    campusId: campusId
-                );
-            }
-            catch { }
 
             return MapToStockRequestDto(updated);
         }

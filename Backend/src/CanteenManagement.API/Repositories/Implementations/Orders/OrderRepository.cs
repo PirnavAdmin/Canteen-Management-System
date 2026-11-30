@@ -89,6 +89,29 @@ namespace CanteenManagement.API.Repositories.Implementations.Orders
             }
         }
 
+        public async Task<IEnumerable<Order>> GetByUserIdAsync(int userId, int campusId, bool activeOnly = false)
+        {
+            var query = _dbContext.Orders
+                .AsNoTracking()
+                .AsSplitQuery()
+                .Include(o => o.Outlet)
+                .Include(o => o.Items)
+                .Include(o => o.Timeline)
+                .Include(o => o.Payments)
+                .Where(o => o.CampusId == campusId && o.UserId == userId);
+
+            if (activeOnly)
+            {
+                var activeStatuses = new[] { "Pending", "Placed", "Accepted", "Preparing", "Ready for Pickup", "Ready" };
+                query = query.Where(o => activeStatuses.Contains(o.Status));
+            }
+
+            return await query
+                .OrderByDescending(o => o.OrderDate)
+                .Take(activeOnly ? 10 : 50)
+                .ToListAsync();
+        }
+
         public async Task<Order?> GetByIdAsync(string id, int campusId)
         {
             try

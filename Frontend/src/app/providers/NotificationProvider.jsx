@@ -3,6 +3,7 @@ import { HubConnectionBuilder, LogLevel, HttpTransportType } from '@microsoft/si
 import { useAuth } from './AuthProvider';
 import { notificationService } from '../../services/api/notificationService';
 import { soundService } from '../../services/soundService';
+import { notifyOrderStatusUpdated } from '../../utils/orderSync';
 
 const NotificationContext = createContext(null);
 
@@ -210,7 +211,27 @@ export const NotificationProvider = ({ children }) => {
             body: newNotif.message,
             icon: '/favicon.ico'
           });
-        } catch (_) {}
+        } catch (_) { }
+      }
+
+      // 5. Real-time Order synchronization without polling
+      if (newNotif.category === 'Order' || newNotif.entityType === 'Order') {
+        let mappedStatus = 'Placed';
+        const tLower = (newNotif.title || '').toLowerCase();
+        if (tLower.includes('ready')) mappedStatus = 'Ready for Pickup';
+        else if (tLower.includes('preparing') || tLower.includes('being prepared')) mappedStatus = 'Preparing';
+        else if (tLower.includes('accepted')) mappedStatus = 'Accepted';
+        else if (tLower.includes('cancelled')) mappedStatus = 'Cancelled';
+        else if (tLower.includes('collected') || tLower.includes('completed')) mappedStatus = 'Collected';
+
+        notifyOrderStatusUpdated({
+          id: newNotif.entityId,
+          orderId: newNotif.entityId,
+          status: mappedStatus,
+          newStatus: mappedStatus,
+          title: newNotif.title,
+          message: newNotif.message
+        });
       }
     });
 

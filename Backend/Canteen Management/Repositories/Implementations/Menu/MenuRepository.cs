@@ -288,6 +288,15 @@ namespace CanteenManagement.API.Repositories.Implementations.Menu
             try
             {
                 using var connection = _connectionFactory.CreateConnection();
+                await connection.ExecuteAsync(
+                    "sp_ClearMenuItemVariants",
+                    new { p_MenuItemId = id },
+                    commandType: CommandType.StoredProcedure);
+                await connection.ExecuteAsync(
+                    "sp_ClearMenuItemAddons",
+                    new { p_MenuItemId = id },
+                    commandType: CommandType.StoredProcedure);
+
                 var rows = await connection.ExecuteScalarAsync<int>(
                     "sp_DeleteMenuItem",
                     new { p_MenuItemId = id, p_CampusId = campusId },
@@ -346,13 +355,15 @@ namespace CanteenManagement.API.Repositories.Implementations.Menu
             {
                 var istToday = IndianTime.Today;
                 var startOfTodayUtc = IndianTime.ToUtc(istToday);
-                var activeStatuses = new[] { "Pending", "Placed", "Accepted", "Preparing", "Ready for Pickup" };
+                var endOfTodayUtc = IndianTime.ToUtc(istToday.AddDays(1));
+                var activeStatuses = new[] { "Pending", "Placed", "Accepted", "Preparing", "Ready for Pickup", "Ready" };
 
                 return await _dbContext.OrderItems
                     .AsNoTracking()
                     .Where(oi => oi.MenuItemId == menuItemId)
                     .Where(oi => oi.Order != null &&
                                  oi.Order.OrderDate >= startOfTodayUtc &&
+                                 oi.Order.OrderDate < endOfTodayUtc &&
                                  activeStatuses.Contains(oi.Order.Status))
                     .CountAsync();
             }
