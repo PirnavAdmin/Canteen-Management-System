@@ -24,6 +24,7 @@ import { useAuth } from '../../../app/providers/AuthProvider';
 import { useTheme } from '../../../hooks/useTheme';
 import { STAFF_APP_CONFIG, STAFF_NAV_CONFIG } from '../constants/staffNavigation';
 import { useStaffOutlet } from '../hooks/useStaffOutlet';
+import { NotificationDropdown } from '../../../components/common/NotificationDropdown';
 
 export const StaffHeader = ({ onOpenSidebar }) => {
   const { user, logout } = useAuth();
@@ -474,6 +475,9 @@ export const StaffHeader = ({ onOpenSidebar }) => {
             <Moon size={16} style={{ color: '#6366f1' }} />
           )}
         </button>
+
+        {/* Real-time Notifications Bell */}
+        <NotificationDropdown align="right" />
 
         {/* 4. Staff Profile Dropdown */}
         <div style={{ position: 'relative' }}>

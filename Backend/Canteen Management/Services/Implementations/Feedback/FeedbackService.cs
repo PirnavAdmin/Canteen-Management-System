@@ -3,6 +3,7 @@ using CanteenManagement.API.Models.Feedback;
 using CanteenManagement.API.Repositories.Interfaces.Feedback;
 using CanteenManagement.API.Services.Interfaces.Common;
 using CanteenManagement.API.Services.Interfaces.Feedback;
+using CanteenManagement.API.Services.Interfaces.Notifications;
 
 namespace CanteenManagement.API.Services.Implementations.Feedback
 {
@@ -10,11 +11,16 @@ namespace CanteenManagement.API.Services.Implementations.Feedback
     {
         private readonly IFeedbackRepository _repository;
         private readonly IAuditLoggingService _auditService;
+        private readonly INotificationService _notificationService;
 
-        public FeedbackService(IFeedbackRepository repository, IAuditLoggingService auditService)
+        public FeedbackService(
+            IFeedbackRepository repository,
+            IAuditLoggingService auditService,
+            INotificationService notificationService)
         {
             _repository = repository;
             _auditService = auditService;
+            _notificationService = notificationService;
         }
 
         public async Task<IEnumerable<FeedbackDto>> GetAllAsync(int campusId, int? outletId = null, string? status = null, int? rating = null)
@@ -73,6 +79,25 @@ namespace CanteenManagement.API.Services.Implementations.Feedback
                 $"Feedback ticket {created.TicketId} logged for {created.ComplaintCategory} (Rating: {created.Rating})."
             );
 
+            if (created.Rating <= 2)
+            {
+                try
+                {
+                    _ = _notificationService.NotifyRoleAsync(
+                        "Admin",
+                        $"Grievance Alert ⚠️ ({created.Rating}★)",
+                        $"Customer {created.CustomerName} rated {created.Rating}/5 for {created.ComplaintCategory}: \"{created.Comments}\"",
+                        "Feedback",
+                        "Warning",
+                        actionUrl: "/admin/feedback",
+                        entityId: created.TicketId,
+                        entityType: "FeedbackTicket",
+                        campusId: campusId
+                    );
+                }
+                catch { }
+            }
+
             return MapToDto(created);
         }
 
@@ -109,6 +134,22 @@ namespace CanteenManagement.API.Services.Implementations.Feedback
                 updated.TicketId,
                 $"Feedback ticket {updated.TicketId} resolved with status {dto.Status}."
             );
+
+            try
+            {
+                _ = _notificationService.NotifyRoleAsync(
+                    "Admin",
+                    "Grievance Ticket Resolved ✅",
+                    $"Ticket #{updated.TicketId} was marked '{dto.Status}' by {performedBy}.",
+                    "Feedback",
+                    "Success",
+                    actionUrl: "/admin/feedback",
+                    entityId: updated.TicketId,
+                    entityType: "FeedbackTicket",
+                    campusId: campusId
+                );
+            }
+            catch { }
 
             return MapToDto(updated);
         }
