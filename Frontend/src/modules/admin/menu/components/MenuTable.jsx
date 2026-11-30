@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Eye, Edit, Power, Globe, GlobeLock, Trash2, Utensils, MoreVertical } from 'lucide-react';
+import { Edit, Power, Globe, GlobeLock, Trash2, Utensils, MoreVertical } from 'lucide-react';
 import { DataTable } from '../../../../components/tables/DataTable';
 import { StatusBadge } from '../../../../components/common/StatusBadge';
 import { formatCurrency, formatNumber } from '../../../../utils/formatters';
@@ -300,31 +300,11 @@ export const MenuTable = ({
       key: 'actions',
       header: 'Actions',
       align: 'center',
-      width: '92px',
+      width: '74px',
       render: (_, row) => {
         return (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
-            {/* Primary Action 1: View Details */}
-            <button
-              type="button"
-              onClick={() => onView(row)}
-              style={{
-                background: 'none',
-                border: '1px solid var(--border-color)',
-                borderRadius: '4px',
-                padding: '4px 5px',
-                color: 'var(--text-secondary)',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}
-              title="View Details"
-            >
-              <Eye size={13} />
-            </button>
-
-            {/* Primary Action 2: Edit Item */}
+            {/* Primary Action: Edit Item */}
             <button
               type="button"
               onClick={() => onEdit(row)}
