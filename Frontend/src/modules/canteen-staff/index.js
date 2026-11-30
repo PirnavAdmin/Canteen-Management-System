@@ -6,6 +6,7 @@ export { StaffLayout } from './layouts/StaffLayout';
 export { StaffHeader } from './layouts/StaffHeader';
 export { StaffSidebar } from './layouts/StaffSidebar';
 export { StaffProtectedRoute } from './components/StaffProtectedRoute';
+export { StaffOrderNotificationCard } from './components/StaffOrderNotificationCard';
 
 export { StaffDashboardPage } from './pages/StaffDashboardPage';
 export { StaffOrderBoardPage } from './pages/StaffOrderBoardPage';
@@ -21,6 +22,7 @@ export { StaffProfilePage } from './pages/StaffProfilePage';
 export { StaffLoginPage } from './pages/StaffLoginPage';
 
 export { useStaffOrders } from './hooks/useStaffOrders';
+export { useStaffOrderNotifications } from './hooks/useStaffOrderNotifications';
 export { useStaffInventory } from './hooks/useStaffInventory';
 export { staffOrderService } from './services/staffOrderService';
 export { staffInventoryService } from './services/staffInventoryService';
