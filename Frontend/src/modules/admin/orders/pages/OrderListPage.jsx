@@ -75,7 +75,7 @@ export const OrderListPage = ({ cashierMode = false }) => {
   const [modalLoading, setModalLoading] = useState(false);
 
   useEffect(() => {
-    if (!cashierMode || activeTab !== 'TODAYS_ORDERS' || localStorage.getItem('token')?.startsWith('local-demo-token-')) return undefined;
+    if (!cashierMode || activeTab !== 'TODAYS_ORDERS') return undefined;
     const unsubscribe = subscribeToOrderSync(() => refreshOrders(), () => refreshOrders());
     const timer = window.setInterval(() => refreshOrders(), 30000);
     return () => { unsubscribe(); window.clearInterval(timer); };
@@ -127,7 +127,9 @@ export const OrderListPage = ({ cashierMode = false }) => {
       if (full && full.id) {
         setSelectedOrder(prev => (prev && String(prev.id) === String(full.id) ? { ...prev, ...full } : prev));
       }
-    } catch {}
+    } catch (err) {
+      void err;
+    }
   };
 
   const handleVerifyPayment = async (order) => {

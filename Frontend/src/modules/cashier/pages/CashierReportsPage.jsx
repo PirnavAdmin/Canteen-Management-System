@@ -7,7 +7,7 @@ import { useCanteens } from '../../admin/outlets/hooks/useCanteens';
 import CashierReportFilters from '../components/CashierReportFilters';
 import { ReportSummaryHeader } from '../../admin/reports/components/ReportSummaryHeader';
 import { ReportPrintPreviewModal } from '../../admin/reports/components/ReportPrintPreviewModal';
-import { INITIAL_REPORT_DATA, REPORT_OPTIONS } from '../../admin/reports/constants/reportConstants';
+import { REPORT_OPTIONS } from '../../admin/reports/constants/reportConstants';
 import { reportService } from '../../admin/reports/services/reportService';
 import { exportToExcel } from '../../admin/reports/utils/exportUtils';
 
@@ -62,17 +62,9 @@ function useCashierReportData(reportType, filters) {
   const [reportData, setReportData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const isDemoSession = () => localStorage.getItem('token')?.startsWith('local-demo-token-');
   const load = async () => {
     setLoading(true);
     setError(null);
-    // A local demo token is intentionally not a backend credential. Do not call
-    // protected endpoints with it; show only the clearly scoped demo fixture.
-    if (isDemoSession()) {
-      setReportData(INITIAL_REPORT_DATA[reportType] || INITIAL_REPORT_DATA.sales_summary);
-      setLoading(false);
-      return;
-    }
     try {
       setReportData(await reportService.getReportData(reportType, filters));
     } catch (err) {
