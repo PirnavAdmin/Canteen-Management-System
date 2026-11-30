@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { HubConnectionBuilder, LogLevel, HttpTransportType } from '@microsoft/signalr';
 import { useAuth } from './AuthProvider';
 import { notificationService } from '../../services/api/notificationService';
@@ -241,11 +241,16 @@ export const NotificationProvider = ({ children }) => {
     };
   }, [isAuthenticated, token, fetchNotifications, fetchUnreadCounts]);
 
+  const unreadCount = useMemo(() => {
+    const unreadInList = Array.isArray(notifications) ? notifications.filter((n) => !n.isRead).length : 0;
+    return Math.max(unreadCounts.totalUnread || 0, unreadInList);
+  }, [notifications, unreadCounts.totalUnread]);
+
   const value = {
     notifications,
     totalCount,
     unreadCounts,
-    unreadCount: unreadCounts.totalUnread || 0,
+    unreadCount,
     isConnected,
     loading,
     soundEnabled,

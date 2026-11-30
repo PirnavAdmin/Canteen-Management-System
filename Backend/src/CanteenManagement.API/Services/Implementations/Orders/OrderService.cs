@@ -5,6 +5,7 @@ using CanteenManagement.API.Models.Outlets;
 using CanteenManagement.API.Repositories.Interfaces.Menu;
 using CanteenManagement.API.Repositories.Interfaces.Orders;
 using CanteenManagement.API.Services.Interfaces.Common;
+using CanteenManagement.API.Services.Interfaces.Notifications;
 using CanteenManagement.API.Services.Interfaces.Orders;
 using CanteenManagement.API.Services.Interfaces.Settings;
 
@@ -16,6 +17,7 @@ namespace CanteenManagement.API.Services.Implementations.Orders
         private readonly IMenuRepository _menuRepository;
         private readonly IAuditLoggingService _auditService;
         private readonly ISettingsService _settingsService;
+        private readonly INotificationService _notificationService;
 
         private static readonly Dictionary<string, string[]> PermittedNextStates = new()
         {
@@ -33,12 +35,14 @@ namespace CanteenManagement.API.Services.Implementations.Orders
             IOrderRepository repository,
             IMenuRepository menuRepository,
             IAuditLoggingService auditService,
-            ISettingsService settingsService)
+            ISettingsService settingsService,
+            INotificationService notificationService)
         {
             _repository = repository;
             _menuRepository = menuRepository;
             _auditService = auditService;
             _settingsService = settingsService;
+            _notificationService = notificationService;
         }
 
         public async Task<IEnumerable<OrderDto>> GetAllAsync(int campusId, int? outletId = null, string? status = null, string? searchTerm = null, string? dateFilter = null)
@@ -333,6 +337,36 @@ namespace CanteenManagement.API.Services.Implementations.Orders
                 Name = outletName
             };
 
+            // --- Notifications: Order Placed ---
+            try
+            {
+                string itemSummary = created.Items.Count == 1
+                    ? created.Items[0].ItemName
+                    : $"{created.Items[0].ItemName} +{created.Items.Count - 1} more";
+
+                // Notify the customer (if logged-in user)
+                if (created.UserId.HasValue && created.UserId.Value > 0)
+                {
+                    await _notificationService.NotifyUserAsync(
+                        created.UserId.Value,
+                        "Order Placed Successfully",
+                        $"Your order #{created.OrderId} ({itemSummary}) has been placed at {outletName}. Token: T-{created.Token}",
+                        "Order", "Success",
+                        $"/orders/{created.OrderId}",
+                        created.OrderId, "Order", campusId);
+                }
+
+                // Notify Cashier at the outlet
+                await _notificationService.NotifyOutletAsync(
+                    dto.OutletId, "Cashier",
+                    "New Order Received",
+                    $"Order #{created.OrderId} placed by {created.CustomerName} – {itemSummary}. Token T-{created.Token}. Total ₹{created.TotalAmount:0.##}",
+                    "Order", "Info",
+                    "/cashier/orders",
+                    created.OrderId, "Order", campusId);
+            }
+            catch { /* Non-blocking */ }
+
             return MapToDto(created);
         }
 
@@ -419,6 +453,87 @@ namespace CanteenManagement.API.Services.Implementations.Orders
                 updated.OrderId,
                 $"Order status transitioned from '{order.Status}' to '{dto.Status}'."
             );
+
+            // --- Notifications: Order Status Changed ---
+            try
+            {
+                string outletName = updated.Outlet?.Name ?? "the canteen";
+                string itemSummary = updated.Items != null && updated.Items.Count > 0
+                    ? (updated.Items.Count == 1 ? updated.Items[0].ItemName : $"{updated.Items[0].ItemName} +{updated.Items.Count - 1} more")
+                    : "your order";
+
+                switch (targetStatus)
+                {
+                    case "Accepted":
+                        // Chef/Staff at outlet
+                        await _notificationService.NotifyOutletAsync(
+                            updated.OutletId, "Staff",
+                            "New Order Accepted – Start Preparation",
+                            $"Order #{updated.OrderId} ({itemSummary}) has been accepted. Token T-{updated.Token}. Begin preparation.",
+                            "Order", "Info", "/staff/kitchen", updated.OrderId, "Order", campusId);
+                        // Customer
+                        if (updated.UserId.HasValue && updated.UserId.Value > 0)
+                            await _notificationService.NotifyUserAsync(
+                                updated.UserId.Value,
+                                "Order Accepted",
+                                $"Your order #{updated.OrderId} ({itemSummary}) has been accepted at {outletName}. We're preparing it soon!",
+                                "Order", "Info", $"/orders/{updated.OrderId}", updated.OrderId, "Order", campusId);
+                        break;
+
+                    case "Preparing":
+                        // Customer
+                        if (updated.UserId.HasValue && updated.UserId.Value > 0)
+                            await _notificationService.NotifyUserAsync(
+                                updated.UserId.Value,
+                                "Your Order is Being Prepared 🍳",
+                                $"Order #{updated.OrderId} ({itemSummary}) is now being prepared at {outletName}. Token T-{updated.Token}.",
+                                "Order", "Info", $"/orders/{updated.OrderId}", updated.OrderId, "Order", campusId);
+                        // Cashier at outlet
+                        await _notificationService.NotifyOutletAsync(
+                            updated.OutletId, "Cashier",
+                            "Order In Preparation",
+                            $"Order #{updated.OrderId} ({itemSummary}) is being prepared. Token T-{updated.Token}.",
+                            "Order", "Info", "/cashier/orders", updated.OrderId, "Order", campusId);
+                        break;
+
+                    case "Ready for Pickup":
+                        // Customer
+                        if (updated.UserId.HasValue && updated.UserId.Value > 0)
+                            await _notificationService.NotifyUserAsync(
+                                updated.UserId.Value,
+                                "Your Order is Ready! 🎉",
+                                $"Your order ({itemSummary}) is ready. Grab your meal at {outletName}! Token T-{updated.Token}.",
+                                "Order", "Success", $"/orders/{updated.OrderId}", updated.OrderId, "Order", campusId);
+                        // Cashier at outlet
+                        await _notificationService.NotifyOutletAsync(
+                            updated.OutletId, "Cashier",
+                            "Order Ready for Pickup",
+                            $"Order #{updated.OrderId} ({itemSummary}) is ready for pickup. Token T-{updated.Token}.",
+                            "Order", "Success", "/cashier/orders", updated.OrderId, "Order", campusId);
+                        break;
+
+                    case "Collected":
+                    case "Completed":
+                        // Admin
+                        await _notificationService.NotifyAdminsAsync(
+                            campusId,
+                            "Order Collected by Customer",
+                            $"Order #{updated.OrderId} ({itemSummary}) has been collected from {outletName}. Token T-{updated.Token}.",
+                            "Order", "Success", "/admin/orders", updated.OrderId, "Order");
+                        break;
+
+                    case "Cancelled":
+                        // Customer
+                        if (updated.UserId.HasValue && updated.UserId.Value > 0)
+                            await _notificationService.NotifyUserAsync(
+                                updated.UserId.Value,
+                                "Order Cancelled",
+                                $"Your order #{updated.OrderId} ({itemSummary}) has been cancelled. {(!string.IsNullOrWhiteSpace(dto.Note) ? dto.Note : "")}",
+                                "Order", "Warning", $"/orders/{updated.OrderId}", updated.OrderId, "Order", campusId);
+                        break;
+                }
+            }
+            catch { /* Non-blocking */ }
 
             return MapToDto(updated);
         }

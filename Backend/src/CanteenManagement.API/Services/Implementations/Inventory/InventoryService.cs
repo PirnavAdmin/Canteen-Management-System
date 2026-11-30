@@ -4,6 +4,7 @@ using CanteenManagement.API.Models.Inventory;
 using CanteenManagement.API.Repositories.Interfaces.Inventory;
 using CanteenManagement.API.Services.Interfaces.Common;
 using CanteenManagement.API.Services.Interfaces.Inventory;
+using CanteenManagement.API.Services.Interfaces.Notifications;
 
 namespace CanteenManagement.API.Services.Implementations.Inventory
 {
@@ -11,11 +12,13 @@ namespace CanteenManagement.API.Services.Implementations.Inventory
     {
         private readonly IInventoryRepository _repository;
         private readonly IAuditLoggingService _auditService;
+        private readonly INotificationService _notificationService;
 
-        public InventoryService(IInventoryRepository repository, IAuditLoggingService auditService)
+        public InventoryService(IInventoryRepository repository, IAuditLoggingService auditService, INotificationService notificationService)
         {
             _repository = repository;
             _auditService = auditService;
+            _notificationService = notificationService;
         }
 
         public async Task<IEnumerable<InventoryItemDto>> GetItemsAsync(int campusId, int? outletId = null, string? storeType = null)
@@ -131,6 +134,23 @@ namespace CanteenManagement.API.Services.Implementations.Inventory
                     });
                 }
                 catch { }
+
+                // Notify admin if stock dropped to low/out
+                if (item.Status == "Out of Stock" || item.Status == "Low Stock")
+                {
+                    try
+                    {
+                        string alertType = item.Status == "Out of Stock" ? "⛔ Out of Stock" : "⚠️ Low Stock";
+                        await _notificationService.NotifyAdminsAsync(
+                            campusId,
+                            $"Inventory Alert – {alertType}",
+                            $"'{item.IngredientName}' is {item.Status}. Current: {item.AvailableQuantity} {item.Unit} (Reorder level: {item.ReorderLevel} {item.Unit}).",
+                            "Stock", item.Status == "Out of Stock" ? "Error" : "Warning",
+                            "/admin/inventory",
+                            item.ItemId.ToString(), "InventoryItem");
+                    }
+                    catch { }
+                }
             }
 
             await _auditService.LogActionAsync(
@@ -204,6 +224,23 @@ namespace CanteenManagement.API.Services.Implementations.Inventory
             else item.Status = "In Stock";
 
             await _repository.UpdateItemAsync(item);
+
+            // Notify admin if stock is now low or out
+            if (item.Status == "Out of Stock" || item.Status == "Low Stock")
+            {
+                try
+                {
+                    string alertType = item.Status == "Out of Stock" ? "⛔ Out of Stock" : "⚠️ Low Stock";
+                    await _notificationService.NotifyAdminsAsync(
+                        campusId,
+                        $"Inventory Alert – {alertType}",
+                        $"'{item.IngredientName}' is {item.Status}. Current: {item.AvailableQuantity} {item.Unit} (Reorder level: {item.ReorderLevel} {item.Unit}).",
+                        "Stock", item.Status == "Out of Stock" ? "Error" : "Warning",
+                        "/admin/inventory",
+                        item.ItemId.ToString(), "InventoryItem");
+                }
+                catch { }
+            }
 
             var movement = new StockMovement
             {
@@ -699,6 +736,22 @@ namespace CanteenManagement.API.Services.Implementations.Inventory
             );
 
             var loaded = await _repository.GetStockRequestByIdAsync(created.RequestId, campusId);
+
+            // --- Notify Admin: New Kitchen Stock Request ---
+            try
+            {
+                string urgencyLabel = string.Equals(req.Urgency, "Urgent", StringComparison.OrdinalIgnoreCase)
+                    ? "⚠️ URGENT" : req.Urgency ?? "Normal";
+                await _notificationService.NotifyAdminsAsync(
+                    campusId,
+                    $"Kitchen Stock Request – {urgencyLabel}",
+                    $"{created.ItemName} ({created.RequestedQuantity} {created.Unit}) requested by {created.RequestedBy}. Req# {created.RequestId}.",
+                    "Stock", "Warning",
+                    "/admin/inventory",
+                    created.RequestId.ToString(), "StockRequest");
+            }
+            catch { /* Non-blocking */ }
+
             return MapToStockRequestDto(loaded ?? created);
         }
 
