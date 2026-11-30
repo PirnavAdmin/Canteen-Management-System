@@ -880,25 +880,22 @@ namespace CanteenManagement.API.Services.Implementations.Inventory
             );
 
             // Dispatch notification to Kitchen Staff of target outlet
-            _ = Task.Run(async () =>
+            try
             {
-                try
-                {
-                    await _notificationService.NotifyOutletAsync(
-                        req.OutletId,
-                        "Staff",
-                        "Requisition Dispatched",
-                        $"Stock request #{req.RequestId} for '{req.ItemName}' ({issuedQty} {req.Unit}) has been dispatched from Central Store.",
-                        "Inventory",
-                        "Success",
-                        "/staff/stock-requests",
-                        req.RequestId.ToString(),
-                        "StockRequest",
-                        campusId
-                    );
-                }
-                catch { }
-            });
+                await _notificationService.NotifyOutletAsync(
+                    req.OutletId,
+                    "Staff",
+                    "Requisition Dispatched",
+                    $"Stock request #{req.RequestId} for '{req.ItemName}' ({issuedQty} {req.Unit}) has been dispatched from Central Store.",
+                    "Inventory",
+                    "Success",
+                    "/staff/stock-requests",
+                    req.RequestId.ToString(),
+                    "StockRequest",
+                    campusId
+                );
+            }
+            catch { }
 
             return MapToStockRequestDto(updated);
         }

@@ -11,16 +11,16 @@ export const AppProviders = ({ children }) => {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <NotificationProvider>
-          <ToastProvider>
+        <ToastProvider>
+          <NotificationProvider>
             <CanteenProvider>
               <CategoryProvider>
                 {children}
                 <ToastContainer />
               </CategoryProvider>
             </CanteenProvider>
-          </ToastProvider>
-        </NotificationProvider>
+          </NotificationProvider>
+        </ToastProvider>
       </AuthProvider>
     </ThemeProvider>
   );

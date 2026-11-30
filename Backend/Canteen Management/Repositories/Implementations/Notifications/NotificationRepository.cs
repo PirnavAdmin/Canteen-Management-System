@@ -26,22 +26,28 @@ namespace CanteenManagement.API.Repositories.Implementations.Notifications
         private IQueryable<Notification> BuildUserScopeQuery(int campusId, int? userId, string? role, int? outletId)
         {
             var query = _context.Notifications
+                .AsNoTracking()
                 .Include(n => n.Outlet)
                 .Where(n => n.CampusId == campusId);
 
             var normalizedRole = (role ?? string.Empty).Trim();
+            var isAdmin = string.Equals(normalizedRole, "Admin", StringComparison.OrdinalIgnoreCase);
 
-            // Broad scope matching for caller
+            if (isAdmin)
+            {
+                // Admin can view all notifications
+                return query;
+            }
+
             query = query.Where(n =>
                 (userId.HasValue && n.UserId == userId.Value) ||
                 (n.UserId == null && (
+                    string.IsNullOrEmpty(n.TargetRole) ||
                     n.TargetRole == "All" ||
                     n.TargetRole == normalizedRole ||
-                    (normalizedRole == "Admin") ||
-                    (normalizedRole == "Staff" && n.TargetRole == "Staff" && (n.OutletId == null || (outletId.HasValue && n.OutletId == outletId.Value))) ||
-                    (normalizedRole == "Cashier" && n.TargetRole == "Cashier" && (n.OutletId == null || (outletId.HasValue && n.OutletId == outletId.Value))) ||
-                    (normalizedRole == "Student" && n.TargetRole == "Customer") ||
-                    (normalizedRole == "Faculty" && n.TargetRole == "Customer")
+                    (n.TargetRole == "Customer" && (normalizedRole == "Student" || normalizedRole == "Faculty" || normalizedRole == "Customer")) ||
+                    (n.TargetRole == "Staff" && normalizedRole == "Staff" && (!n.OutletId.HasValue || (outletId.HasValue && n.OutletId == outletId.Value))) ||
+                    (n.TargetRole == "Cashier" && normalizedRole == "Cashier" && (!n.OutletId.HasValue || (outletId.HasValue && n.OutletId == outletId.Value)))
                 ))
             );
 
@@ -77,7 +83,6 @@ namespace CanteenManagement.API.Repositories.Implementations.Notifications
                 .OrderByDescending(n => n.CreatedAt)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
-                .AsNoTracking()
                 .ToListAsync();
 
             return (items, totalCount);
@@ -87,18 +92,17 @@ namespace CanteenManagement.API.Repositories.Implementations.Notifications
         {
             var baseQuery = BuildUserScopeQuery(campusId, userId, role, outletId).Where(n => !n.IsRead);
 
-            var counts = await baseQuery
-                .GroupBy(n => n.Category)
-                .Select(g => new { Category = g.Key, Count = g.Count() })
+            var unreadCategories = await baseQuery
+                .Select(n => n.Category)
                 .ToListAsync();
 
             var result = new NotificationCountDto
             {
-                TotalUnread = counts.Sum(c => c.Count),
-                OrderUnread = counts.FirstOrDefault(c => c.Category.Equals("Order", StringComparison.OrdinalIgnoreCase))?.Count ?? 0,
-                InventoryUnread = counts.FirstOrDefault(c => c.Category.Equals("Inventory", StringComparison.OrdinalIgnoreCase))?.Count ?? 0,
-                FeedbackUnread = counts.FirstOrDefault(c => c.Category.Equals("Feedback", StringComparison.OrdinalIgnoreCase))?.Count ?? 0,
-                SystemUnread = counts.FirstOrDefault(c => c.Category.Equals("System", StringComparison.OrdinalIgnoreCase) || c.Category.Equals("Menu", StringComparison.OrdinalIgnoreCase))?.Count ?? 0
+                TotalUnread = unreadCategories.Count,
+                OrderUnread = unreadCategories.Count(c => string.Equals(c, "Order", StringComparison.OrdinalIgnoreCase)),
+                InventoryUnread = unreadCategories.Count(c => string.Equals(c, "Inventory", StringComparison.OrdinalIgnoreCase)),
+                FeedbackUnread = unreadCategories.Count(c => string.Equals(c, "Feedback", StringComparison.OrdinalIgnoreCase)),
+                SystemUnread = unreadCategories.Count(c => string.Equals(c, "System", StringComparison.OrdinalIgnoreCase))
             };
 
             return result;
