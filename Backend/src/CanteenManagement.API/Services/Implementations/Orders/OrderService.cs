@@ -5,6 +5,7 @@ using CanteenManagement.API.Models.Outlets;
 using CanteenManagement.API.Repositories.Interfaces.Menu;
 using CanteenManagement.API.Repositories.Interfaces.Orders;
 using CanteenManagement.API.Services.Interfaces.Common;
+using CanteenManagement.API.Services.Interfaces.Notifications;
 using CanteenManagement.API.Services.Interfaces.Orders;
 using CanteenManagement.API.Services.Interfaces.Settings;
 
@@ -16,6 +17,7 @@ namespace CanteenManagement.API.Services.Implementations.Orders
         private readonly IMenuRepository _menuRepository;
         private readonly IAuditLoggingService _auditService;
         private readonly ISettingsService _settingsService;
+        private readonly INotificationService _notificationService;
 
         private static readonly Dictionary<string, string[]> PermittedNextStates = new()
         {
@@ -33,12 +35,14 @@ namespace CanteenManagement.API.Services.Implementations.Orders
             IOrderRepository repository,
             IMenuRepository menuRepository,
             IAuditLoggingService auditService,
-            ISettingsService settingsService)
+            ISettingsService settingsService,
+            INotificationService notificationService)
         {
             _repository = repository;
             _menuRepository = menuRepository;
             _auditService = auditService;
             _settingsService = settingsService;
+            _notificationService = notificationService;
         }
 
         public async Task<IEnumerable<OrderDto>> GetAllAsync(int campusId, int? outletId = null, string? status = null, string? searchTerm = null, string? dateFilter = null)
@@ -60,6 +64,12 @@ namespace CanteenManagement.API.Services.Implementations.Orders
                     orders = orders.Where(o => IndianTime.ToIst(o.OrderDate).Date >= todayIst.AddDays(-7));
                 }
             }
+            return orders.Select(MapToDto).ToList();
+        }
+
+        public async Task<IEnumerable<OrderDto>> GetMyOrdersAsync(int userId, int campusId, bool activeOnly = false)
+        {
+            var orders = await _repository.GetByUserIdAsync(userId, campusId, activeOnly);
             return orders.Select(MapToDto).ToList();
         }
 
@@ -333,6 +343,40 @@ namespace CanteenManagement.API.Services.Implementations.Orders
                 Name = outletName
             };
 
+            // Dispatch Notifications to Kitchen Staff and Cashier in background
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await _notificationService.NotifyOutletAsync(
+                        created.OutletId,
+                        "Staff",
+                        "New Order Placed",
+                        $"New Order #{created.OrderId} (Token {created.Token}) received with {created.Items?.Count ?? 0} item(s).",
+                        "Order",
+                        "Info",
+                        "/staff/orders",
+                        created.OrderId,
+                        "Order",
+                        campusId
+                    );
+
+                    await _notificationService.NotifyOutletAsync(
+                        created.OutletId,
+                        "Cashier",
+                        "New Order Created",
+                        $"Order #{created.OrderId} (Token {created.Token}) created. Total: ₹{created.TotalAmount:F2}.",
+                        "Order",
+                        "Info",
+                        "/cashier/orders",
+                        created.OrderId,
+                        "Order",
+                        campusId
+                    );
+                }
+                catch { }
+            });
+
             return MapToDto(created);
         }
 
@@ -420,6 +464,82 @@ namespace CanteenManagement.API.Services.Implementations.Orders
                 $"Order status transitioned from '{order.Status}' to '{dto.Status}'."
             );
 
+            // Dispatch Order Status Update Notifications
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    if (targetStatus == "Accepted")
+                    {
+                        if (order.UserId.HasValue && order.UserId.Value > 0)
+                        {
+                            await _notificationService.NotifyUserAsync(
+                                order.UserId.Value,
+                                "Order Accepted",
+                                $"Your order #{order.OrderId} (Token {order.Token}) was accepted by the kitchen.",
+                                "Order", "Info", "/customer/orders", order.OrderId, "Order", campusId);
+                        }
+                    }
+                    else if (targetStatus == "Preparing")
+                    {
+                        if (order.UserId.HasValue && order.UserId.Value > 0)
+                        {
+                            await _notificationService.NotifyUserAsync(
+                                order.UserId.Value,
+                                "Food is Being Prepared",
+                                $"Kitchen is currently preparing your order #{order.OrderId} (Token {order.Token}).",
+                                "Order", "Info", "/customer/orders", order.OrderId, "Order", campusId);
+                        }
+                    }
+                    else if (targetStatus == "Ready for Pickup")
+                    {
+                        if (order.UserId.HasValue && order.UserId.Value > 0)
+                        {
+                            await _notificationService.NotifyUserAsync(
+                                order.UserId.Value,
+                                "Food Ready for Pickup! 🍽️",
+                                $"Token {order.Token} (#{order.OrderId}) is ready at the counter! Please collect your food.",
+                                "Order", "Success", "/customer/orders", order.OrderId, "Order", campusId);
+                        }
+                        await _notificationService.NotifyOutletAsync(
+                            order.OutletId,
+                            "Cashier",
+                            "Order Ready for Pickup",
+                            $"Token {order.Token} (#{order.OrderId}) is marked Ready for Pickup.",
+                            "Order", "Success", "/cashier/orders", order.OrderId, "Order", campusId);
+                    }
+                    else if (targetStatus == "Collected" || targetStatus == "Completed")
+                    {
+                        if (order.UserId.HasValue && order.UserId.Value > 0)
+                        {
+                            await _notificationService.NotifyUserAsync(
+                                order.UserId.Value,
+                                "Order Collected",
+                                $"Your order #{order.OrderId} has been picked up. Enjoy your meal!",
+                                "Order", "Info", "/customer/orders", order.OrderId, "Order", campusId);
+                        }
+                    }
+                    else if (targetStatus == "Cancelled")
+                    {
+                        if (order.UserId.HasValue && order.UserId.Value > 0)
+                        {
+                            await _notificationService.NotifyUserAsync(
+                                order.UserId.Value,
+                                "Order Cancelled",
+                                $"Your order #{order.OrderId} has been cancelled. {(string.IsNullOrEmpty(dto.Note) ? "" : "Reason: " + dto.Note)}",
+                                "Order", "Danger", "/customer/orders", order.OrderId, "Order", campusId);
+                        }
+                        await _notificationService.NotifyOutletAsync(
+                            order.OutletId,
+                            "Staff",
+                            "Order Cancelled",
+                            $"Order #{order.OrderId} has been cancelled.",
+                            "Order", "Warning", "/staff/orders", order.OrderId, "Order", campusId);
+                    }
+                }
+                catch { }
+            });
+
             return MapToDto(updated);
         }
 
@@ -480,6 +600,29 @@ namespace CanteenManagement.API.Services.Implementations.Orders
                 updated.OrderId,
                 $"Order cancelled. Reason: {dto.Reason}."
             );
+
+            // Dispatch Cancellation Notifications
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    if (order.UserId.HasValue && order.UserId.Value > 0)
+                    {
+                        await _notificationService.NotifyUserAsync(
+                            order.UserId.Value,
+                            "Order Cancelled",
+                            $"Your order #{order.OrderId} was cancelled. Reason: {dto.Reason}",
+                            "Order", "Danger", "/customer/orders", order.OrderId, "Order", campusId);
+                    }
+                    await _notificationService.NotifyOutletAsync(
+                        order.OutletId,
+                        "Staff",
+                        "Order Cancelled",
+                        $"Order #{order.OrderId} was cancelled. Reason: {dto.Reason}",
+                        "Order", "Warning", "/staff/orders", order.OrderId, "Order", campusId);
+                }
+                catch { }
+            });
 
             return MapToDto(updated);
         }

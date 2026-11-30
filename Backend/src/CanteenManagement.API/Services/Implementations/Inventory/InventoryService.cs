@@ -4,6 +4,7 @@ using CanteenManagement.API.Models.Inventory;
 using CanteenManagement.API.Repositories.Interfaces.Inventory;
 using CanteenManagement.API.Services.Interfaces.Common;
 using CanteenManagement.API.Services.Interfaces.Inventory;
+using CanteenManagement.API.Services.Interfaces.Notifications;
 
 namespace CanteenManagement.API.Services.Implementations.Inventory
 {
@@ -11,11 +12,16 @@ namespace CanteenManagement.API.Services.Implementations.Inventory
     {
         private readonly IInventoryRepository _repository;
         private readonly IAuditLoggingService _auditService;
+        private readonly INotificationService _notificationService;
 
-        public InventoryService(IInventoryRepository repository, IAuditLoggingService auditService)
+        public InventoryService(
+            IInventoryRepository repository,
+            IAuditLoggingService auditService,
+            INotificationService notificationService)
         {
             _repository = repository;
             _auditService = auditService;
+            _notificationService = notificationService;
         }
 
         public async Task<IEnumerable<InventoryItemDto>> GetItemsAsync(int campusId, int? outletId = null, string? storeType = null)
@@ -698,6 +704,25 @@ namespace CanteenManagement.API.Services.Implementations.Inventory
                 $"Kitchen requisition submitted for {created.RequestedQuantity} {created.Unit} of '{created.ItemName}' ({created.Urgency} urgency)."
             );
 
+            // Dispatch notification to Central Warehouse Admin
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await _notificationService.NotifyAdminsAsync(
+                        campusId,
+                        "New Kitchen Requisition",
+                        $"Requisition #{created.RequestId} for '{created.ItemName}' ({created.RequestedQuantity} {created.Unit}) submitted ({created.Urgency} urgency).",
+                        "Inventory",
+                        "Info",
+                        "/admin/inventory",
+                        created.RequestId.ToString(),
+                        "StockRequest"
+                    );
+                }
+                catch { }
+            });
+
             var loaded = await _repository.GetStockRequestByIdAsync(created.RequestId, campusId);
             return MapToStockRequestDto(loaded ?? created);
         }
@@ -822,6 +847,27 @@ namespace CanteenManagement.API.Services.Implementations.Inventory
                 req.RequestId.ToString(),
                 $"Stock dispatched: {issuedQty} {req.Unit} of '{req.ItemName}' issued to {req.Outlet?.Name ?? $"Outlet #{req.OutletId}"} Kitchen."
             );
+
+            // Dispatch notification to Kitchen Staff of target outlet
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await _notificationService.NotifyOutletAsync(
+                        req.OutletId,
+                        "Staff",
+                        "Requisition Dispatched",
+                        $"Stock request #{req.RequestId} for '{req.ItemName}' ({issuedQty} {req.Unit}) has been dispatched from Central Store.",
+                        "Inventory",
+                        "Success",
+                        "/staff/stock-requests",
+                        req.RequestId.ToString(),
+                        "StockRequest",
+                        campusId
+                    );
+                }
+                catch { }
+            });
 
             return MapToStockRequestDto(updated);
         }

@@ -166,6 +166,29 @@ namespace CanteenManagement.API.Data
                     try { await alterConn.ExecuteAsync("ALTER TABLE StockRequests ADD COLUMN IF NOT EXISTS ReceivedAt DATETIME NULL;"); } catch { }
                     try { await alterConn.ExecuteAsync("ALTER TABLE StockRequests ADD COLUMN IF NOT EXISTS RejectionReason TEXT NULL;"); } catch { }
                     try { await alterConn.ExecuteAsync("DELETE FROM StockRequests WHERE RequestId = '' OR RequestId IS NULL;"); } catch { }
+
+                    // 5. Ensure Notifications table exists safely
+                    await alterConn.ExecuteAsync(@"
+                        CREATE TABLE IF NOT EXISTS Notifications (
+                            NotificationId BIGINT AUTO_INCREMENT PRIMARY KEY,
+                            CampusId INT NOT NULL DEFAULT 1,
+                            UserId INT NULL,
+                            TargetRole VARCHAR(50) NULL,
+                            OutletId INT NULL,
+                            Title VARCHAR(150) NOT NULL,
+                            Message TEXT NOT NULL,
+                            Category VARCHAR(50) NOT NULL DEFAULT 'Order',
+                            Type VARCHAR(30) NOT NULL DEFAULT 'Info',
+                            ActionUrl VARCHAR(255) NULL,
+                            EntityId VARCHAR(50) NULL,
+                            EntityType VARCHAR(50) NULL,
+                            IsRead BOOLEAN NOT NULL DEFAULT FALSE,
+                            ReadAt DATETIME NULL,
+                            CreatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                            INDEX idx_notif_user (UserId),
+                            INDEX idx_notif_role_outlet (TargetRole, OutletId),
+                            INDEX idx_notif_created (CreatedAt DESC)
+                        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
                 }
                 catch (Exception ex)
                 {

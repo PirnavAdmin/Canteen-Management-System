@@ -167,7 +167,7 @@ namespace CanteenManagement.API.Data
                     try { await alterConn.ExecuteAsync("ALTER TABLE StockRequests ADD COLUMN IF NOT EXISTS RejectionReason TEXT NULL;"); } catch { }
                     try { await alterConn.ExecuteAsync("DELETE FROM StockRequests WHERE RequestId = '' OR RequestId IS NULL;"); } catch { }
 
-                    // Ensure Notifications table exists safely
+                    // 5. Ensure Notifications table exists safely
                     await alterConn.ExecuteAsync(@"
                         CREATE TABLE IF NOT EXISTS Notifications (
                             NotificationId BIGINT AUTO_INCREMENT PRIMARY KEY,

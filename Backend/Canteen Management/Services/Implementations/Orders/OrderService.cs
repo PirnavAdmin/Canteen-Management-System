@@ -337,36 +337,39 @@ namespace CanteenManagement.API.Services.Implementations.Orders
                 Name = outletName
             };
 
-            // Trigger Real-time notifications for kitchen cooks and cashiers
-            try
+            // Dispatch Notifications to Kitchen Staff and Cashier in background
+            _ = Task.Run(async () =>
             {
-                _ = _notificationService.NotifyOutletAsync(
-                    created.OutletId,
-                    "Staff",
-                    $"New Order #{created.OrderId} (Token #{created.Token})",
-                    $"Token #{created.Token} placed by {created.CustomerName}. {created.Items.Count} item(s) to prepare.",
-                    "Order",
-                    "Info",
-                    actionUrl: $"/staff/orders?orderId={created.OrderId}",
-                    entityId: created.OrderId,
-                    entityType: "Order",
-                    campusId: campusId
-                );
+                try
+                {
+                    await _notificationService.NotifyOutletAsync(
+                        created.OutletId,
+                        "Staff",
+                        "New Order Placed",
+                        $"New Order #{created.OrderId} (Token {created.Token}) received with {created.Items?.Count ?? 0} item(s).",
+                        "Order",
+                        "Info",
+                        "/staff/orders",
+                        created.OrderId,
+                        "Order",
+                        campusId
+                    );
 
-                _ = _notificationService.NotifyOutletAsync(
-                    created.OutletId,
-                    "Cashier",
-                    $"New Order #{created.OrderId} (Token #{created.Token})",
-                    $"Token #{created.Token} placed for ₹{created.TotalAmount}.",
-                    "Order",
-                    "Info",
-                    actionUrl: $"/cashier/orders?orderId={created.OrderId}",
-                    entityId: created.OrderId,
-                    entityType: "Order",
-                    campusId: campusId
-                );
-            }
-            catch { }
+                    await _notificationService.NotifyOutletAsync(
+                        created.OutletId,
+                        "Cashier",
+                        "New Order Created",
+                        $"Order #{created.OrderId} (Token {created.Token}) created. Total: ₹{created.TotalAmount:F2}.",
+                        "Order",
+                        "Info",
+                        "/cashier/orders",
+                        created.OrderId,
+                        "Order",
+                        campusId
+                    );
+                }
+                catch { }
+            });
 
             return MapToDto(created);
         }
@@ -455,93 +458,81 @@ namespace CanteenManagement.API.Services.Implementations.Orders
                 $"Order status transitioned from '{order.Status}' to '{dto.Status}'."
             );
 
-            // Real-time status notifications
-            try
+            // Dispatch Order Status Update Notifications
+            _ = Task.Run(async () =>
             {
-                var outletName = updated.Outlet?.Name ?? $"Outlet #{updated.OutletId}";
-                if (targetStatus == "Ready for Pickup")
+                try
                 {
-                    if (updated.UserId.HasValue)
+                    if (targetStatus == "Accepted")
                     {
-                        _ = _notificationService.NotifyUserAsync(
-                            updated.UserId.Value,
-                            $"Token #{updated.Token} is READY! 🔔",
-                            $"Your order #{updated.OrderId} is ready for pickup at {outletName}. Please collect it with Token #{updated.Token}.",
-                            "Order",
-                            "Success",
-                            actionUrl: "/customer/orders",
-                            entityId: updated.OrderId,
-                            entityType: "Order",
-                            campusId: campusId
-                        );
+                        if (order.UserId.HasValue && order.UserId.Value > 0)
+                        {
+                            await _notificationService.NotifyUserAsync(
+                                order.UserId.Value,
+                                "Order Accepted",
+                                $"Your order #{order.OrderId} (Token {order.Token}) was accepted by the kitchen.",
+                                "Order", "Info", "/customer/orders", order.OrderId, "Order", campusId);
+                        }
                     }
-
-                    _ = _notificationService.NotifyOutletAsync(
-                        updated.OutletId,
-                        "Cashier",
-                        $"Token #{updated.Token} Ready for Pickup",
-                        $"Order #{updated.OrderId} (Token #{updated.Token}) is ready at the counter.",
-                        "Order",
-                        "Success",
-                        actionUrl: $"/cashier/orders?orderId={updated.OrderId}",
-                        entityId: updated.OrderId,
-                        entityType: "Order",
-                        campusId: campusId
-                    );
-                }
-                else if (targetStatus == "Preparing")
-                {
-                    if (updated.UserId.HasValue)
+                    else if (targetStatus == "Preparing")
                     {
-                        _ = _notificationService.NotifyUserAsync(
-                            updated.UserId.Value,
-                            "Order Preparing 🍳",
-                            $"Token #{updated.Token} is currently being prepared in the kitchen at {outletName}.",
-                            "Order",
-                            "Info",
-                            actionUrl: "/customer/orders",
-                            entityId: updated.OrderId,
-                            entityType: "Order",
-                            campusId: campusId
-                        );
+                        if (order.UserId.HasValue && order.UserId.Value > 0)
+                        {
+                            await _notificationService.NotifyUserAsync(
+                                order.UserId.Value,
+                                "Food is Being Prepared",
+                                $"Kitchen is currently preparing your order #{order.OrderId} (Token {order.Token}).",
+                                "Order", "Info", "/customer/orders", order.OrderId, "Order", campusId);
+                        }
                     }
-                }
-                else if (targetStatus == "Collected")
-                {
-                    if (updated.UserId.HasValue)
+                    else if (targetStatus == "Ready for Pickup")
                     {
-                        _ = _notificationService.NotifyUserAsync(
-                            updated.UserId.Value,
-                            "Order Collected ✅",
-                            $"Enjoy your meal! Token #{updated.Token} has been marked collected.",
-                            "Order",
-                            "Success",
-                            actionUrl: "/customer/orders",
-                            entityId: updated.OrderId,
-                            entityType: "Order",
-                            campusId: campusId
-                        );
+                        if (order.UserId.HasValue && order.UserId.Value > 0)
+                        {
+                            await _notificationService.NotifyUserAsync(
+                                order.UserId.Value,
+                                "Food Ready for Pickup! 🍽️",
+                                $"Token {order.Token} (#{order.OrderId}) is ready at the counter! Please collect your food.",
+                                "Order", "Success", "/customer/orders", order.OrderId, "Order", campusId);
+                        }
+                        await _notificationService.NotifyOutletAsync(
+                            order.OutletId,
+                            "Cashier",
+                            "Order Ready for Pickup",
+                            $"Token {order.Token} (#{order.OrderId}) is marked Ready for Pickup.",
+                            "Order", "Success", "/cashier/orders", order.OrderId, "Order", campusId);
                     }
-                }
-                else if (targetStatus == "Cancelled")
-                {
-                    if (updated.UserId.HasValue)
+                    else if (targetStatus == "Collected" || targetStatus == "Completed")
                     {
-                        _ = _notificationService.NotifyUserAsync(
-                            updated.UserId.Value,
-                            "Order Cancelled ❌",
-                            $"Order #{updated.OrderId} was cancelled: {dto.Note ?? "No reason provided"}",
-                            "Order",
-                            "Warning",
-                            actionUrl: "/customer/orders",
-                            entityId: updated.OrderId,
-                            entityType: "Order",
-                            campusId: campusId
-                        );
+                        if (order.UserId.HasValue && order.UserId.Value > 0)
+                        {
+                            await _notificationService.NotifyUserAsync(
+                                order.UserId.Value,
+                                "Order Collected",
+                                $"Your order #{order.OrderId} has been picked up. Enjoy your meal!",
+                                "Order", "Info", "/customer/orders", order.OrderId, "Order", campusId);
+                        }
+                    }
+                    else if (targetStatus == "Cancelled")
+                    {
+                        if (order.UserId.HasValue && order.UserId.Value > 0)
+                        {
+                            await _notificationService.NotifyUserAsync(
+                                order.UserId.Value,
+                                "Order Cancelled",
+                                $"Your order #{order.OrderId} has been cancelled. {(string.IsNullOrEmpty(dto.Note) ? "" : "Reason: " + dto.Note)}",
+                                "Order", "Danger", "/customer/orders", order.OrderId, "Order", campusId);
+                        }
+                        await _notificationService.NotifyOutletAsync(
+                            order.OutletId,
+                            "Staff",
+                            "Order Cancelled",
+                            $"Order #{order.OrderId} has been cancelled.",
+                            "Order", "Warning", "/staff/orders", order.OrderId, "Order", campusId);
                     }
                 }
-            }
-            catch { }
+                catch { }
+            });
 
             return MapToDto(updated);
         }
@@ -604,51 +595,28 @@ namespace CanteenManagement.API.Services.Implementations.Orders
                 $"Order cancelled. Reason: {dto.Reason}."
             );
 
-            // Real-time cancellation notification
-            try
+            // Dispatch Cancellation Notifications
+            _ = Task.Run(async () =>
             {
-                if (updated.UserId.HasValue)
+                try
                 {
-                    _ = _notificationService.NotifyUserAsync(
-                        updated.UserId.Value,
-                        "Order Cancelled ❌",
-                        $"Order #{updated.OrderId} (Token #{updated.Token}) was cancelled. Reason: {dto.Reason}",
-                        "Order",
-                        "Warning",
-                        actionUrl: "/customer/orders",
-                        entityId: updated.OrderId,
-                        entityType: "Order",
-                        campusId: campusId
-                    );
+                    if (order.UserId.HasValue && order.UserId.Value > 0)
+                    {
+                        await _notificationService.NotifyUserAsync(
+                            order.UserId.Value,
+                            "Order Cancelled",
+                            $"Your order #{order.OrderId} was cancelled. Reason: {dto.Reason}",
+                            "Order", "Danger", "/customer/orders", order.OrderId, "Order", campusId);
+                    }
+                    await _notificationService.NotifyOutletAsync(
+                        order.OutletId,
+                        "Staff",
+                        "Order Cancelled",
+                        $"Order #{order.OrderId} was cancelled. Reason: {dto.Reason}",
+                        "Order", "Warning", "/staff/orders", order.OrderId, "Order", campusId);
                 }
-
-                _ = _notificationService.NotifyOutletAsync(
-                    updated.OutletId,
-                    "Staff",
-                    $"Order #{updated.OrderId} Cancelled",
-                    $"Token #{updated.Token} was cancelled. Reason: {dto.Reason}",
-                    "Order",
-                    "Warning",
-                    actionUrl: "/staff/orders",
-                    entityId: updated.OrderId,
-                    entityType: "Order",
-                    campusId: campusId
-                );
-
-                _ = _notificationService.NotifyOutletAsync(
-                    updated.OutletId,
-                    "Cashier",
-                    $"Order #{updated.OrderId} Cancelled",
-                    $"Token #{updated.Token} was cancelled. Reason: {dto.Reason}",
-                    "Order",
-                    "Warning",
-                    actionUrl: "/cashier/orders",
-                    entityId: updated.OrderId,
-                    entityType: "Order",
-                    campusId: campusId
-                );
-            }
-            catch { }
+                catch { }
+            });
 
             return MapToDto(updated);
         }
