@@ -189,6 +189,12 @@ namespace CanteenManagement.API.Data
                             INDEX idx_notif_role_outlet (TargetRole, OutletId),
                             INDEX idx_notif_created (CreatedAt DESC)
                         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+
+                    // Seed default broadcast announcement if empty
+                    await alterConn.ExecuteAsync(@"
+                        INSERT INTO Notifications (CampusId, UserId, TargetRole, OutletId, Title, Message, Category, Type, ActionUrl, IsRead, CreatedAt)
+                        SELECT 1, NULL, 'All', NULL, 'Canteen Real-time Notifications Active 🔔', 'Live order status updates, kitchen progress, and announcements are now active across all screens.', 'System', 'Info', NULL, 0, UTC_TIMESTAMP()
+                        WHERE NOT EXISTS (SELECT 1 FROM Notifications LIMIT 1);");
                 }
                 catch (Exception ex)
                 {

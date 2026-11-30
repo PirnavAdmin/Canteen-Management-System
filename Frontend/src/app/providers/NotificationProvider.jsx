@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { HubConnectionBuilder, LogLevel, HttpTransportType } from '@microsoft/signalr';
 import { useAuth } from './AuthProvider';
+import { useToast } from './ToastProvider';
 import { notificationService } from '../../services/api/notificationService';
 import { soundService } from '../../services/soundService';
 import { notifyOrderStatusUpdated } from '../../utils/orderSync';
@@ -24,6 +25,12 @@ const resolveHubUrl = () => {
 
 export const NotificationProvider = ({ children }) => {
   const { user, token, isAuthenticated } = useAuth();
+  const toast = useToast();
+  const toastRef = useRef(toast);
+  useEffect(() => {
+    toastRef.current = toast;
+  }, [toast]);
+
   const [notifications, setNotifications] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
   const [unreadCounts, setUnreadCounts] = useState({
@@ -190,7 +197,21 @@ export const NotificationProvider = ({ children }) => {
         systemUnread: newNotif.category === 'System' || newNotif.category === 'Feedback' ? (prev.systemUnread || 0) + 1 : prev.systemUnread
       }));
 
-      // 3. Play appropriate procedural Web Audio chime
+      // 3. Display visible on-screen Toast popup
+      if (toastRef.current) {
+        const notifType = (newNotif.type || '').toLowerCase();
+        if (notifType === 'success') {
+          toastRef.current.success(newNotif.title, newNotif.message);
+        } else if (notifType === 'danger' || notifType === 'error') {
+          toastRef.current.error(newNotif.title, newNotif.message);
+        } else if (notifType === 'warning') {
+          toastRef.current.warning(newNotif.title, newNotif.message);
+        } else {
+          toastRef.current.info(newNotif.title, newNotif.message);
+        }
+      }
+
+      // 4. Play appropriate procedural Web Audio chime
       const titleLower = (newNotif.title || '').toLowerCase();
       const msgLower = (newNotif.message || '').toLowerCase();
 
