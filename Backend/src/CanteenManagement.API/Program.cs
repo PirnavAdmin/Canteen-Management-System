@@ -2,12 +2,14 @@ using System.Text;
 using Asp.Versioning;
 using CanteenManagement.API.Data;
 using CanteenManagement.API.Helpers;
+using CanteenManagement.API.Hubs;
 using CanteenManagement.API.Repositories.Implementations.Auth;
 using CanteenManagement.API.Repositories.Implementations.Categories;
 using CanteenManagement.API.Repositories.Implementations.Dashboard;
 using CanteenManagement.API.Repositories.Implementations.Feedback;
 using CanteenManagement.API.Repositories.Implementations.Inventory;
 using CanteenManagement.API.Repositories.Implementations.Menu;
+using CanteenManagement.API.Repositories.Implementations.Notifications;
 using CanteenManagement.API.Repositories.Implementations.Orders;
 using CanteenManagement.API.Repositories.Implementations.Outlets;
 using CanteenManagement.API.Repositories.Implementations.Reports;
@@ -18,6 +20,7 @@ using CanteenManagement.API.Repositories.Interfaces.Dashboard;
 using CanteenManagement.API.Repositories.Interfaces.Feedback;
 using CanteenManagement.API.Repositories.Interfaces.Inventory;
 using CanteenManagement.API.Repositories.Interfaces.Menu;
+using CanteenManagement.API.Repositories.Interfaces.Notifications;
 using CanteenManagement.API.Repositories.Interfaces.Orders;
 using CanteenManagement.API.Repositories.Interfaces.Outlets;
 using CanteenManagement.API.Repositories.Interfaces.Reports;
@@ -29,6 +32,7 @@ using CanteenManagement.API.Services.Implementations.Dashboard;
 using CanteenManagement.API.Services.Implementations.Feedback;
 using CanteenManagement.API.Services.Implementations.Inventory;
 using CanteenManagement.API.Services.Implementations.Menu;
+using CanteenManagement.API.Services.Implementations.Notifications;
 using CanteenManagement.API.Services.Implementations.Orders;
 using CanteenManagement.API.Services.Implementations.Outlets;
 using CanteenManagement.API.Services.Implementations.Reports;
@@ -40,6 +44,7 @@ using CanteenManagement.API.Services.Interfaces.Dashboard;
 using CanteenManagement.API.Services.Interfaces.Feedback;
 using CanteenManagement.API.Services.Interfaces.Inventory;
 using CanteenManagement.API.Services.Interfaces.Menu;
+using CanteenManagement.API.Services.Interfaces.Notifications;
 using CanteenManagement.API.Services.Interfaces.Orders;
 using CanteenManagement.API.Services.Interfaces.Outlets;
 using CanteenManagement.API.Services.Interfaces.Reports;
@@ -96,6 +101,19 @@ builder.Services.AddAuthentication(options =>
         ValidateLifetime = true,
         ClockSkew = TimeSpan.Zero
     };
+    options.Events = new JwtBearerEvents
+    {
+        OnMessageReceived = context =>
+        {
+            var accessToken = context.Request.Query["access_token"];
+            var path = context.HttpContext.Request.Path;
+            if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
+            {
+                context.Token = accessToken;
+            }
+            return Task.CompletedTask;
+        }
+    };
 });
 
 builder.Services.AddAuthorization(options =>
@@ -151,6 +169,11 @@ builder.Services.AddScoped<IReportService, ReportService>();
 // Settings
 builder.Services.AddScoped<ISettingsRepository, SettingsRepository>();
 builder.Services.AddScoped<ISettingsService, SettingsService>();
+
+// Notifications & Realtime
+builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
+builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddSignalR();
 
 // Hosted Background Services
 builder.Services.AddHostedService<CanteenManagement.API.Services.Background.DailyMenuCapacityResetWorker>();
@@ -272,6 +295,7 @@ app.UseSwaggerUI(c =>
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHub<NotificationHub>("/hubs/notifications");
 
 app.MapGet("/", () => Results.Redirect("/swagger"));
 

@@ -315,4 +315,3 @@ namespace CanteenManagement.API.DTOs.Inventory
         public DateTime? RequiredByDate { get; set; }
     }
 }
-

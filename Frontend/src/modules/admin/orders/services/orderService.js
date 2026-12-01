@@ -29,9 +29,6 @@ export const orderService = {
     notifyOrderCreated(created);
     window.dispatchEvent(new CustomEvent('cms:order_created', { detail: created }));
     window.dispatchEvent(new CustomEvent('cms:order_updated', { detail: created }));
-    try {
-      localStorage.setItem('cms_order_sync_timestamp', Date.now().toString());
-    } catch {}
     return created;
   },
 
@@ -50,9 +47,6 @@ export const orderService = {
       detail: { orderId: id, newStatus, updatedOrder: updated }
     }));
     window.dispatchEvent(new CustomEvent('cms:order_updated', { detail: updated }));
-    try {
-      localStorage.setItem('cms_order_sync_timestamp', Date.now().toString());
-    } catch {}
     return updated;
   },
 
@@ -68,9 +62,6 @@ export const orderService = {
       detail: { orderId: id, newStatus: ORDER_STATUS.CANCELLED, updatedOrder: updated }
     }));
     window.dispatchEvent(new CustomEvent('cms:order_updated', { detail: updated }));
-    try {
-      localStorage.setItem('cms_order_sync_timestamp', Date.now().toString());
-    } catch {}
     return updated;
   },
 
@@ -83,9 +74,6 @@ export const orderService = {
       detail: { orderId: id, newStatus: ORDER_STATUS.REFUNDED, updatedOrder: updated }
     }));
     window.dispatchEvent(new CustomEvent('cms:order_updated', { detail: updated }));
-    try {
-      localStorage.setItem('cms_order_sync_timestamp', Date.now().toString());
-    } catch {}
     return updated;
   }
 };

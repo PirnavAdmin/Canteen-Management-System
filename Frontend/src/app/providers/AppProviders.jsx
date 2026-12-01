@@ -4,6 +4,7 @@ import { AuthProvider } from './AuthProvider';
 import { ToastProvider } from './ToastProvider';
 import { CanteenProvider } from './CanteenProvider';
 import { CategoryProvider } from './CategoryProvider';
+import { NotificationProvider } from './NotificationProvider';
 import { ToastContainer } from '../../components/common/Toast';
 
 export const AppProviders = ({ children }) => {
@@ -11,12 +12,14 @@ export const AppProviders = ({ children }) => {
     <ThemeProvider>
       <AuthProvider>
         <ToastProvider>
-          <CanteenProvider>
-            <CategoryProvider>
-              {children}
-              <ToastContainer />
-            </CategoryProvider>
-          </CanteenProvider>
+          <NotificationProvider>
+            <CanteenProvider>
+              <CategoryProvider>
+                {children}
+                <ToastContainer />
+              </CategoryProvider>
+            </CanteenProvider>
+          </NotificationProvider>
         </ToastProvider>
       </AuthProvider>
     </ThemeProvider>

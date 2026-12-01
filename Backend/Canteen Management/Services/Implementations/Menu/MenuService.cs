@@ -261,10 +261,11 @@ namespace CanteenManagement.API.Services.Implementations.Menu
                 return (false, false, $"Menu item with ID {id} was not found.");
             }
 
-            var orderCount = await _repository.GetHistoricalOrderCountAsync(id);
-            if (orderCount > 0)
+            // Check if there are active/in-progress orders TODAY for this menu item (Pending, Placed, Accepted, Preparing, Ready)
+            var activeOrderCount = await _repository.GetActiveTodayOrderCountAsync(id);
+            if (activeOrderCount > 0)
             {
-                return (false, true, $"Institutional Policy Violation: Menu item '{item.Name}' ({item.Code}) has {orderCount} historical student/faculty orders and cannot be permanently deleted. Please mark as 'Inactive' or 'Draft' instead.");
+                return (false, true, $"Cannot delete '{item.Name}' because there are {activeOrderCount} active order(s) today currently in progress (Preparing / Placed / Ready). Please fulfill or cancel those orders before deleting.");
             }
 
             var deleted = await _repository.DeleteAsync(id, campusId);

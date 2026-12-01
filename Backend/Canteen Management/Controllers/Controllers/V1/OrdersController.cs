@@ -37,6 +37,36 @@ namespace CanteenManagement.API.Controllers.V1
             return Ok(ApiResponse<IEnumerable<OrderDto>>.SuccessResponse(orders));
         }
 
+        [HttpGet("my-orders")]
+        [Authorize]
+        public async Task<IActionResult> GetMyOrders([FromQuery] bool activeOnly = false)
+        {
+            var campusId = User.ResolveCampusId();
+            var userId = User.ResolveUserId();
+            if (userId <= 0)
+            {
+                return Unauthorized(ApiResponse<string>.ErrorResponse("User identity could not be verified."));
+            }
+
+            var orders = await _orderService.GetMyOrdersAsync(userId, campusId, activeOnly);
+            return Ok(ApiResponse<IEnumerable<OrderDto>>.SuccessResponse(orders));
+        }
+
+        [HttpGet("my-active")]
+        [Authorize]
+        public async Task<IActionResult> GetMyActiveOrders()
+        {
+            var campusId = User.ResolveCampusId();
+            var userId = User.ResolveUserId();
+            if (userId <= 0)
+            {
+                return Unauthorized(ApiResponse<string>.ErrorResponse("User identity could not be verified."));
+            }
+
+            var orders = await _orderService.GetMyOrdersAsync(userId, campusId, activeOnly: true);
+            return Ok(ApiResponse<IEnumerable<OrderDto>>.SuccessResponse(orders));
+        }
+
         [HttpGet("kds")]
         public async Task<IActionResult> GetKdsOrders([FromQuery] int? outletId)
         {
@@ -78,6 +108,11 @@ namespace CanteenManagement.API.Controllers.V1
                 var userName = User.ResolveUserName();
                 var assignedOutletId = User.ResolveOutletId();
                 var userRole = User.ResolveUserRole();
+                var resolvedUserId = User.ResolveUserId();
+                if (resolvedUserId > 0 && (!dto.UserId.HasValue || dto.UserId.Value <= 0))
+                {
+                    dto.UserId = resolvedUserId;
+                }
                 if (string.Equals(userRole, "Cashier", StringComparison.OrdinalIgnoreCase) && assignedOutletId.HasValue)
                 {
                     dto.OutletId = assignedOutletId.Value;

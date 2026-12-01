@@ -196,6 +196,7 @@ export const customerOrderService = {
     });
 
     const apiPayload = {
+      userId: user?.userId || user?.id || undefined,
       outletId: resolvedOutletId,
       customerName: user?.fullName || user?.username || orderPayload.customer?.name || 'Campus Diner',
       customerRole: userRole,

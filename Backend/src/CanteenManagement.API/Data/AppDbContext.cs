@@ -40,6 +40,7 @@ namespace CanteenManagement.API.Data
         public DbSet<FeedbackTicket> FeedbackTickets => Set<FeedbackTicket>();
         public DbSet<FeedbackHistory> FeedbackHistories => Set<FeedbackHistory>();
         public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
+        public DbSet<Notification> Notifications => Set<Notification>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -113,6 +114,17 @@ namespace CanteenManagement.API.Data
             modelBuilder.Entity<CanteenWarehouse>(entity =>
             {
                 entity.HasIndex(w => new { w.CampusId, w.Code }).IsUnique();
+            });
+
+            // Notification configuration
+            modelBuilder.Entity<Notification>(entity =>
+            {
+                entity.HasIndex(n => n.CampusId);
+                entity.HasIndex(n => n.UserId);
+                entity.HasIndex(n => n.TargetRole);
+                entity.HasIndex(n => n.OutletId);
+                entity.HasIndex(n => n.IsRead);
+                entity.HasIndex(n => n.CreatedAt);
             });
         }
     }

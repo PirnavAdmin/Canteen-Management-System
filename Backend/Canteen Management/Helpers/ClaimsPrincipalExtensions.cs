@@ -32,6 +32,8 @@ namespace CanteenManagement.API.Helpers
                    ?? "Student";
         }
 
+        public static string ResolveRole(this ClaimsPrincipal user) => ResolveUserRole(user);
+
         public static int ResolveCampusId(this ClaimsPrincipal user)
         {
             var claim = user.FindFirst("CampusId")?.Value

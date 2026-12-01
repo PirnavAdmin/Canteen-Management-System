@@ -166,6 +166,35 @@ namespace CanteenManagement.API.Data
                     try { await alterConn.ExecuteAsync("ALTER TABLE StockRequests ADD COLUMN IF NOT EXISTS ReceivedAt DATETIME NULL;"); } catch { }
                     try { await alterConn.ExecuteAsync("ALTER TABLE StockRequests ADD COLUMN IF NOT EXISTS RejectionReason TEXT NULL;"); } catch { }
                     try { await alterConn.ExecuteAsync("DELETE FROM StockRequests WHERE RequestId = '' OR RequestId IS NULL;"); } catch { }
+
+                    // 5. Ensure Notifications table exists safely
+                    await alterConn.ExecuteAsync(@"
+                        CREATE TABLE IF NOT EXISTS Notifications (
+                            NotificationId BIGINT AUTO_INCREMENT PRIMARY KEY,
+                            CampusId INT NOT NULL DEFAULT 1,
+                            UserId INT NULL,
+                            TargetRole VARCHAR(50) NULL,
+                            OutletId INT NULL,
+                            Title VARCHAR(150) NOT NULL,
+                            Message TEXT NOT NULL,
+                            Category VARCHAR(50) NOT NULL DEFAULT 'Order',
+                            Type VARCHAR(30) NOT NULL DEFAULT 'Info',
+                            ActionUrl VARCHAR(255) NULL,
+                            EntityId VARCHAR(50) NULL,
+                            EntityType VARCHAR(50) NULL,
+                            IsRead BOOLEAN NOT NULL DEFAULT FALSE,
+                            ReadAt DATETIME NULL,
+                            CreatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                            INDEX idx_notif_user (UserId),
+                            INDEX idx_notif_role_outlet (TargetRole, OutletId),
+                            INDEX idx_notif_created (CreatedAt DESC)
+                        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+
+                    // Seed default broadcast announcement if empty
+                    await alterConn.ExecuteAsync(@"
+                        INSERT INTO Notifications (CampusId, UserId, TargetRole, OutletId, Title, Message, Category, Type, ActionUrl, IsRead, CreatedAt)
+                        SELECT 1, NULL, 'All', NULL, 'Canteen Real-time Notifications Active 🔔', 'Live order status updates, kitchen progress, and announcements are now active across all screens.', 'System', 'Info', NULL, 0, UTC_TIMESTAMP()
+                        WHERE NOT EXISTS (SELECT 1 FROM Notifications LIMIT 1);");
                 }
                 catch (Exception ex)
                 {

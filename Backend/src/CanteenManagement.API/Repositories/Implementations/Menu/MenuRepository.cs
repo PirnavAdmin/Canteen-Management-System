@@ -1,6 +1,7 @@
 using System.Data;
 using CanteenManagement.API.Data;
 using CanteenManagement.API.DTOs.Menu;
+using CanteenManagement.API.Helpers;
 using CanteenManagement.API.Models.Categories;
 using CanteenManagement.API.Models.Menu;
 using CanteenManagement.API.Models.Outlets;
@@ -287,21 +288,48 @@ namespace CanteenManagement.API.Repositories.Implementations.Menu
             try
             {
                 using var connection = _connectionFactory.CreateConnection();
+                await connection.ExecuteAsync(
+                    "sp_ClearMenuItemVariants",
+                    new { p_MenuItemId = id },
+                    commandType: CommandType.StoredProcedure);
+                await connection.ExecuteAsync(
+                    "sp_ClearMenuItemAddons",
+                    new { p_MenuItemId = id },
+                    commandType: CommandType.StoredProcedure);
+
                 var rows = await connection.ExecuteScalarAsync<int>(
                     "sp_DeleteMenuItem",
                     new { p_MenuItemId = id, p_CampusId = campusId },
                     commandType: CommandType.StoredProcedure);
 
-                return rows > 0;
+                if (rows > 0) return true;
             }
-            catch
+            catch { }
+
+            try
             {
-                var item = await _dbContext.MenuItems.FirstOrDefaultAsync(m => m.MenuItemId == id && m.CampusId == campusId);
+                var item = await _dbContext.MenuItems
+                    .Include(m => m.Variants)
+                    .Include(m => m.AddOns)
+                    .FirstOrDefaultAsync(m => m.MenuItemId == id && m.CampusId == campusId);
                 if (item == null) return false;
+
+                if (item.Variants != null && item.Variants.Any())
+                {
+                    _dbContext.MenuItemVariants.RemoveRange(item.Variants);
+                }
+                if (item.AddOns != null && item.AddOns.Any())
+                {
+                    _dbContext.MenuItemAddons.RemoveRange(item.AddOns);
+                }
 
                 _dbContext.MenuItems.Remove(item);
                 await _dbContext.SaveChangesAsync();
                 return true;
+            }
+            catch
+            {
+                return false;
             }
         }
 
@@ -314,6 +342,30 @@ namespace CanteenManagement.API.Repositories.Implementations.Menu
                     "sp_GetMenuItemHistoricalOrderCount",
                     new { p_MenuItemId = menuItemId },
                     commandType: CommandType.StoredProcedure);
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
+        public async Task<int> GetActiveTodayOrderCountAsync(int menuItemId)
+        {
+            try
+            {
+                var istToday = IndianTime.Today;
+                var startOfTodayUtc = IndianTime.ToUtc(istToday);
+                var endOfTodayUtc = IndianTime.ToUtc(istToday.AddDays(1));
+                var activeStatuses = new[] { "Pending", "Placed", "Accepted", "Preparing", "Ready for Pickup", "Ready" };
+
+                return await _dbContext.OrderItems
+                    .AsNoTracking()
+                    .Where(oi => oi.MenuItemId == menuItemId)
+                    .Where(oi => oi.Order != null &&
+                                 oi.Order.OrderDate >= startOfTodayUtc &&
+                                 oi.Order.OrderDate < endOfTodayUtc &&
+                                 activeStatuses.Contains(oi.Order.Status))
+                    .CountAsync();
             }
             catch
             {
