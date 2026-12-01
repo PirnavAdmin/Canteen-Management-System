@@ -1335,15 +1335,6 @@ export const StaffInventoryPage = () => {
               <option value="WEEK">Last 7 Days</option>
               <option value="MONTH">Last 30 Days</option>
             </select>
-
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={Utensils}
-              onClick={() => setUsageModal({ isOpen: true, preselectedItem: null })}
-            >
-              Log Kitchen Usage
-            </Button>
           </div>
 
           <DataTable
