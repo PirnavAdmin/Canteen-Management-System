@@ -548,7 +548,8 @@
 
 .orderNotifPopover {
   position: fixed;
-  inset: 16px auto auto 50%;
+  top: 16px;
+  left: 50%;
   transform: translateX(-50%);
   width: min(440px, calc(100vw - 24px));
   margin: 0;
@@ -557,11 +558,7 @@
   background: transparent;
   overflow: visible;
   pointer-events: none;
-  z-index: 1300;
-}
-
-.orderNotifPopover:is(:popover-open, :global(.\:popover-open)) {
-  display: block;
+  z-index: 99999;
 }
 
 @keyframes staffNotifSlideIn {
@@ -766,7 +763,7 @@
   height: 100%;
   background: linear-gradient(90deg, var(--color-primary, #1e40af), var(--color-success, #16a34a));
   transform-origin: left center;
-  animation: staffNotifProgress 5s linear forwards;
+  animation: staffNotifProgress 30s linear forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -779,7 +776,7 @@
 
 @media (max-width: 640px) {
   .orderNotifPopover {
-    inset: 12px auto auto 50%;
+    top: 12px;
     width: calc(100vw - 20px);
   }
   .orderNotifContent {

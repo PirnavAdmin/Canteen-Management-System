@@ -76,6 +76,44 @@ export const isStatusCancelled = (status) => {
 };
 
 /**
+ * Verifies whether an order has been approved/accepted by the Cashier for Canteen Staff visibility.
+ * Orders still in Placed state or cancelled/rejected prior to Cashier acceptance are excluded.
+ */
+export const isOrderApprovedForStaff = (order) => {
+  if (!order || typeof order !== 'object') return false;
+  if (isStatusPlaced(order.status)) return false;
+
+  if (isStatusCancelled(order.status)) {
+    if (order.acceptedAt || order.preparingAt || order.prepStartedAt || order.readyAt || order.collectedAt) {
+      return true;
+    }
+    const timeline = Array.isArray(order.timeline) ? order.timeline : [];
+    return timeline.some((t) => {
+      const st = String(t?.status || '').trim().toLowerCase();
+      return (
+        st === 'accepted' ||
+        st === 'approved' ||
+        st === 'preparing' ||
+        st === 'cooking' ||
+        st === 'in_progress' ||
+        st === 'ready for pickup' ||
+        st === 'ready_for_pickup' ||
+        st === 'ready' ||
+        st === 'collected' ||
+        st === 'completed'
+      );
+    });
+  }
+
+  return (
+    isStatusAccepted(order.status) ||
+    isStatusPreparing(order.status) ||
+    isStatusReady(order.status) ||
+    isStatusCompleted(order.status)
+  );
+};
+
+/**
  * Verifies if an order was collected/completed on the current local IST business date.
  * Does NOT count orders from previous dates as collected today.
  */

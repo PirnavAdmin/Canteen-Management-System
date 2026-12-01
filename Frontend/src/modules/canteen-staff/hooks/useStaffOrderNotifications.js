@@ -7,12 +7,13 @@ import {
   normalizeOrder,
   cleanOutletId,
   isStatusAccepted,
-  isStatusPlaced
+  isStatusPlaced,
+  isOrderApprovedForStaff
 } from '../services/staffOrderService';
 
-const DISPLAY_DURATION_MS = 5000;
+const DISPLAY_DURATION_MS = 30000;
 const FADE_OUT_MS = 280;
-const POLL_INTERVAL_MS = 4000;
+const POLL_INTERVAL_MS = 3000;
 
 const formatOrderName = (order) => {
   const items = Array.isArray(order?.items) ? order.items : [];
@@ -58,12 +59,13 @@ export const useStaffOrderNotifications = () => {
   );
 
   const [activeNotification, setActiveNotification] = useState(null);
-  const [secondsLeft, setSecondsLeft] = useState(5);
+  const [secondsLeft, setSecondsLeft] = useState(30);
   const [isExiting, setIsExiting] = useState(false);
 
   const statusByOrderIdRef = useRef(new Map());
   const notifiedOrderIdsRef = useRef(new Set());
   const baselineInitializedRef = useRef(false);
+  const prevOutletRef = useRef(selectedOutlet);
   const isFetchingRef = useRef(false);
 
   const countdownIntervalRef = useRef(null);
@@ -118,7 +120,7 @@ export const useStaffOrderNotifications = () => {
       orderName: formatOrderName(latestOrder),
       token: formatTokenValue(latestOrder)
     });
-    setSecondsLeft(5);
+    setSecondsLeft(30);
     setIsExiting(false);
 
     const startedAt = Date.now();
@@ -175,6 +177,7 @@ export const useStaffOrderNotifications = () => {
         const prevStatus = statusByOrderIdRef.current.get(oid);
 
         if (
+          isOrderApprovedForStaff(order) &&
           isStatusAccepted(order.status) &&
           !notifiedOrderIdsRef.current.has(oid) &&
           (prevStatus === undefined || isStatusPlaced(prevStatus) || !isStatusAccepted(prevStatus))
@@ -187,10 +190,9 @@ export const useStaffOrderNotifications = () => {
 
       if (newlyAccepted.length > 0) {
         presentOrders(newlyAccepted);
-        const latest = newlyAccepted[newlyAccepted.length - 1];
-        if (latest) {
-          window.dispatchEvent(new CustomEvent('cms:order_updated', { detail: latest }));
-        }
+        newlyAccepted.forEach((acceptedOrder) => {
+          window.dispatchEvent(new CustomEvent('cms:order_updated', { detail: acceptedOrder }));
+        });
       }
     } catch {
       // Transient polling errors do not disrupt active staff pages or show mock data
@@ -199,10 +201,14 @@ export const useStaffOrderNotifications = () => {
     }
   }, [isAuthenticatedStaff, outletsLoading, selectedOutlet, isOrderInCurrentOutlet, presentOrders]);
 
-  // Reset baseline cleanly if outlet context switches
+  // Reset baseline cleanly only when switching between two concrete outlets
   useEffect(() => {
-    baselineInitializedRef.current = false;
-    statusByOrderIdRef.current.clear();
+    const prevOutlet = prevOutletRef.current;
+    prevOutletRef.current = selectedOutlet;
+    if (prevOutlet && selectedOutlet && prevOutlet !== selectedOutlet) {
+      baselineInitializedRef.current = false;
+      statusByOrderIdRef.current.clear();
+    }
   }, [selectedOutlet]);
 
   // Real-time subscription + background polling across all Canteen Staff pages
@@ -214,7 +220,16 @@ export const useStaffOrderNotifications = () => {
 
     checkForNewAcceptedOrders();
 
-    const handleSyncedOrder = (rawOrder) => {
+    // Customer order creation NEVER triggers staff notifications; only record Placed baseline quietly.
+    const handleSyncedOrderCreate = (rawOrder) => {
+      if (!rawOrder) return;
+      const order = normalizeOrder(rawOrder?.order || rawOrder);
+      const oid = String(order?.id || '');
+      if (!oid) return;
+      statusByOrderIdRef.current.set(oid, order.status);
+    };
+
+    const handleSyncedOrderUpdate = (rawOrder) => {
       if (!rawOrder) {
         checkForNewAcceptedOrders();
         return;
@@ -246,6 +261,7 @@ export const useStaffOrderNotifications = () => {
       statusByOrderIdRef.current.set(oid, order.status);
 
       if (
+        isOrderApprovedForStaff(order) &&
         isStatusAccepted(order.status) &&
         !notifiedOrderIdsRef.current.has(oid) &&
         (prevStatus === undefined || isStatusPlaced(prevStatus) || !isStatusAccepted(prevStatus))
@@ -254,7 +270,7 @@ export const useStaffOrderNotifications = () => {
       }
     };
 
-    const unsubscribeSync = subscribeToOrderSync(handleSyncedOrder, handleSyncedOrder);
+    const unsubscribeSync = subscribeToOrderSync(handleSyncedOrderUpdate, handleSyncedOrderCreate);
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {

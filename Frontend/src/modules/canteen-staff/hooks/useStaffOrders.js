@@ -1,5 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { staffOrderService, cleanOutletId } from '../services/staffOrderService';
+import {
+  staffOrderService,
+  cleanOutletId,
+  normalizeOrder
+} from '../services/staffOrderService';
+import { subscribeToOrderSync } from '../../../utils/orderSync';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { useStaffOutlet } from './useStaffOutlet';
 
@@ -89,32 +94,61 @@ export const useStaffOrders = (outletOverride = null) => {
   useEffect(() => {
     loadOrders(false);
 
-    const handleOrderEvent = (e) => {
-      const detail = e?.detail;
-      const order = detail?.updatedOrder || detail?.order || detail;
-      if (order && order.id) {
-        setOrders((prev) => prev.map((o) => String(o.id) === String(order.id) ? { ...o, ...order } : o));
-      }
+    const scheduleSyncReload = () => {
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
       }
       debounceTimerRef.current = setTimeout(() => {
         loadOrders(false);
-      }, 500);
+      }, 400);
+    };
+
+    const applyIncomingOrder = (rawPayload) => {
+      const candidate = rawPayload?.updatedOrder || rawPayload?.order || rawPayload;
+      if (candidate && typeof candidate === 'object' && candidate.id) {
+        const normalized = normalizeOrder(candidate);
+        if (isOrderInCurrentOutlet(normalized)) {
+          setOrders((prev) => {
+            const exists = prev.some((o) => String(o.id) === String(normalized.id));
+            if (exists) {
+              return prev.map((o) => (String(o.id) === String(normalized.id) ? { ...o, ...normalized } : o));
+            }
+            return [normalized, ...prev];
+          });
+        }
+      }
+      scheduleSyncReload();
+    };
+
+    const handleOrderEvent = (e) => {
+      applyIncomingOrder(e?.detail);
     };
 
     const handleOutletEvent = () => {
       loadOrders(true);
     };
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        loadOrders(false);
+      }
+    };
+
     window.addEventListener('cms:order_status_updated', handleOrderEvent);
     window.addEventListener('cms:order_created', handleOrderEvent);
     window.addEventListener('cms:order_updated', handleOrderEvent);
     window.addEventListener('cms:outlet_changed', handleOutletEvent);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    // Real-time cross-tab sync for new Placed orders and Cashier Acceptances
+    const unsubscribeSync = subscribeToOrderSync(
+      (syncedOrder) => applyIncomingOrder(syncedOrder),
+      (createdOrder) => applyIncomingOrder(createdOrder)
+    );
 
     const pollInterval = setInterval(() => {
       loadOrders(false);
-    }, 20000);
+    }, 4000);
 
     return () => {
       clearInterval(pollInterval);
@@ -125,8 +159,10 @@ export const useStaffOrders = (outletOverride = null) => {
       window.removeEventListener('cms:order_created', handleOrderEvent);
       window.removeEventListener('cms:order_updated', handleOrderEvent);
       window.removeEventListener('cms:outlet_changed', handleOutletEvent);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      unsubscribeSync();
     };
-  }, [loadOrders]);
+  }, [loadOrders, isOrderInCurrentOutlet]);
 
   const operatorName = user?.fullName || user?.username || user?.name || 'Staff';
 

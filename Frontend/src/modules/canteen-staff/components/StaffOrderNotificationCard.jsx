@@ -1,13 +1,12 @@
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 import { BellRing, Clock, X } from 'lucide-react';
 import { useStaffOrderNotifications } from '../hooks/useStaffOrderNotifications';
 import styles from '../styles/staff.module.css';
 
 /**
  * Floating top-center order alert card scoped strictly to the Canteen Staff portal.
- * Renders via Top Layer manual popover when supported (with fixed overlay fallback)
- * so new Cashier-accepted orders are visible across every Canteen Staff page without
- * interrupting focus or altering existing layouts.
+ * Displays unconditionally above headers/sidebars/pages whenever Cashier accepts an order,
+ * staying visible for 30 seconds without stealing focus or disrupting staff workflows.
  */
 export const StaffOrderNotificationCard = () => {
   const {
@@ -16,43 +15,6 @@ export const StaffOrderNotificationCard = () => {
     isExiting,
     dismissNotification
   } = useStaffOrderNotifications();
-
-  const popoverRef = useRef(null);
-
-  useEffect(() => {
-    const el = popoverRef.current;
-    if (!el) return undefined;
-
-    if (typeof el.showPopover === 'function' && typeof el.hidePopover === 'function') {
-      if (activeNotification) {
-        try {
-          if (!el.matches(':popover-open')) {
-            el.showPopover();
-          }
-        } catch {
-          // Ignore if already open or element detached
-        }
-      } else {
-        try {
-          if (el.matches(':popover-open')) {
-            el.hidePopover();
-          }
-        } catch {
-          // Ignore if already closed
-        }
-      }
-    }
-
-    return () => {
-      try {
-        if (typeof el.hidePopover === 'function' && el.matches(':popover-open')) {
-          el.hidePopover();
-        }
-      } catch {
-        // Ignore cleanup errors
-      }
-    };
-  }, [activeNotification]);
 
   return (
     <div role="region" aria-label="New Order Notifications">
@@ -63,12 +25,8 @@ export const StaffOrderNotificationCard = () => {
           : ''}
       </div>
 
-      <div
-        ref={popoverRef}
-        popover="manual"
-        className={styles.orderNotifPopover}
-      >
-        {activeNotification && (
+      {activeNotification && (
+        <div className={styles.orderNotifPopover}>
           <div
             key={activeNotification.key}
             className={`${styles.orderNotifCard} ${isExiting ? styles.orderNotifExiting : ''}`}
@@ -111,8 +69,8 @@ export const StaffOrderNotificationCard = () => {
               <div className={styles.orderNotifProgressBar} />
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 };
